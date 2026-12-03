@@ -60,7 +60,7 @@
 
 <div class="detail-grid">
 
-  <div class="detail-card" style="grid-column: 1 / -1;">
+  <div class="detail-card detail-col-left">
     <h2>Core Information</h2>
     <div class="core-split">
       <div class="core-fields">
@@ -115,8 +115,46 @@
     </div>
   </div>
 
+  <div class="detail-card detail-col-right" id="documents">
+    <h2>Documentation</h2>
+    {% if documents %}
+    <table class="assoc-table">
+      <thead>
+        <tr><th>Document type</th><th>Link</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for d in documents %}
+        <tr>
+          <td>{{ d.doc_type }}</td>
+          <td class="assoc-product">
+            <a href="{{ url_for('ui.part_document', dmtuid=part.dmtuid, document_id=d.id) }}" class="distributor-link"
+              {% if d.filename.lower().endswith('.pdf') %}target="_blank" rel="noopener"{% else %}download{% endif %}>{{ d.filename }}</a>
+          </td>
+          <td class="assoc-actions">
+            <form method="post" action="{{ url_for('ui.part_document_delete', dmtuid=part.dmtuid, document_id=d.id) }}"
+              onsubmit='return confirm({{ ("Delete " ~ d.filename ~ "?") | tojson }});'>
+              {{ e.token() }}
+              <button type="submit" class="assoc-remove" title="Remove" {% if read_only_preview %}disabled{% endif %}>&times;</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="assoc-empty">No documents uploaded.</p>
+    {% endif %}
+    <form method="post" action="{{ url_for('ui.part_document_add', dmtuid=part.dmtuid) }}" enctype="multipart/form-data" class="assoc-form">
+      {{ e.token() }}
+      <input type="text" name="doc_type" list="docTypes" required maxlength="100" placeholder="Document type">
+      <datalist id="docTypes">{% for t in document_types %}<option value="{{ t }}">{% endfor %}</datalist>
+      <input type="file" name="file" required>
+      <button type="submit" class="btn btn-primary btn-sm" {% if read_only_preview %}disabled title="Saving is disabled in this preview"{% endif %}>Upload</button>
+    </form>
+  </div>
+
   {% if part.fields %}
-  <div class="detail-card" style="grid-column: 1 / -1;">
+  <div class="detail-card detail-col-left">
     <h2>Technical Parameters
       {% if template %}
       <span style="font-weight:400; font-size:.75rem; color:var(--text-dim); text-transform:none;"> (template {{ part.tt
@@ -131,6 +169,51 @@
     {% endfor %}
   </div>
   {% endif %}
+
+  <div class="detail-card detail-col-right" id="associations">
+    <h2>Associated Products</h2>
+    {% if associations %}
+    <table class="assoc-table">
+      <tbody>
+        {% for a in associations %}
+        <tr>
+          <td class="assoc-product">
+            {% if a.kind == 'part' %}
+            <a href="{{ url_for('ui.part_detail', dmtuid=a.part.dmtuid) }}" class="assoc-dmtuid">{{ a.part.dmtuid }}</a>
+            <div class="assoc-sub">{{ a.part.mpn or a.part.value or '—' }}{% if a.part.manufacturer %} · {{ a.part.manufacturer }}{% endif %}</div>
+            {% else %}
+            <a href="{{ a.url }}" target="_blank" rel="noopener" class="distributor-link" title="{{ a.url }}">🔗 {{ a.name }}</a>
+            <div class="assoc-sub" title="{{ a.url }}">{{ a.url | truncate(48, true) }}</div>
+            {% endif %}
+          </td>
+          <td class="assoc-note">
+            {% if a.note %}<div>{{ a.note }}</div>{% endif %}
+            {% if a.kind == 'part' and a.part.description %}<div class="assoc-sub">{{ a.part.description | truncate(90) }}</div>{% endif %}
+          </td>
+          <td class="assoc-actions">
+            <form method="post" action="{{ url_for('ui.part_association_delete', dmtuid=part.dmtuid, association_id=a.id) }}"
+              onsubmit="return confirm('Remove this associated product{% if a.kind == 'part' %} from both parts{% endif %}?');">
+              {{ e.token() }}
+              <button type="submit" class="assoc-remove" title="Remove" {% if read_only_preview %}disabled{% endif %}>&times;</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="assoc-empty">No associated products yet (e.g. mating connectors, accessories, alternatives).</p>
+    {% endif %}
+    <form method="post" action="{{ url_for('ui.part_association_add', dmtuid=part.dmtuid) }}" class="assoc-form">
+      {{ e.token() }}
+      <input type="text" name="target" id="assocTarget" list="assocSuggestions" required autocomplete="off"
+        placeholder="DMTUID, MPN or distributor URL">
+      <datalist id="assocSuggestions"></datalist>
+      <input type="text" name="note" maxlength="200" placeholder="Note, e.g. Mating plug (optional)">
+      <button type="submit" class="btn btn-primary btn-sm" {% if read_only_preview %}disabled title="Saving is disabled in this preview"{% endif %}>Add</button>
+    </form>
+    <p class="assoc-hint">Linking an existing DMT part also shows this part on its page.</p>
+  </div>
 
   <div class="detail-card">
     <h2>Classification & KiCad</h2>
@@ -535,14 +618,11 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Core split layout */
+  /* Core layout: fields with the gallery below (card is half width) */
   .core-split {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 1.5rem;
-  }
-  @media (max-width: 768px) {
-    .core-split { grid-template-columns: 1fr; }
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
   }
 
   /* Right-side stacked cards (Distributors + Supply Chain beside KiCad) */
@@ -1208,5 +1288,49 @@
       })
       .catch(function(err) { alert('Save failed: ' + err); });
   }
+
+  // Keep the scroll position when the Documentation / Associated Products forms reload the page.
+  (function() {
+    var KEY = 'partDetailScroll:' + DMTUID;
+    document.querySelectorAll('#documents form, #associations form').forEach(function(form) {
+      form.addEventListener('submit', function(e) {
+        if (!e.defaultPrevented) sessionStorage.setItem(KEY, String(window.scrollY));
+      });
+    });
+    var saved = sessionStorage.getItem(KEY);
+    sessionStorage.removeItem(KEY);
+    // Stay at the top on errors so the message is visible.
+    if (saved !== null && !document.querySelector('.flash-danger')) {
+      window.scrollTo(0, parseInt(saved, 10) || 0);
+    }
+  })();
+
+  // Associated products: suggest existing parts while typing a DMTUID/MPN.
+  (function() {
+    var input = document.getElementById('assocTarget');
+    var list = document.getElementById('assocSuggestions');
+    if (!input || !list) return;
+    var timer = null;
+    input.addEventListener('input', function() {
+      clearTimeout(timer);
+      var q = input.value.trim();
+      if (q.length < 2 || /^https?:/i.test(q)) { list.innerHTML = ''; return; }
+      timer = setTimeout(function() {
+        fetch('/ui-api/search?q=' + encodeURIComponent(q))
+          .then(function(r) { return r.json(); })
+          .then(function(parts) {
+            list.innerHTML = '';
+            parts.forEach(function(p) {
+              if (p.dmtuid === DMTUID) return;
+              var opt = document.createElement('option');
+              opt.value = p.dmtuid;
+              opt.label = [p.mpn || p.value, p.manufacturer, p.description].filter(Boolean).join(' · ');
+              list.appendChild(opt);
+            });
+          })
+          .catch(function() {});
+      }, 200);
+    });
+  })();
 </script>
 {% endblock %}

@@ -36,7 +36,7 @@ def create_app() -> Flask:
         # Explicit allowlist: old GET endpoints can also have side effects.
         @app.before_request
         def protect_preview():
-            allowed = {"ui.index", "ui.part_detail", "ui.stock_history",
+            allowed = {"ui.index", "ui.part_detail", "ui.part_document", "ui.stock_history",
                        "ui.inventory_migration_preview", "api.list_parts", "api.get_part",
                        "ui.ui_search", "ui.ui_template_fields", "ui.ui_facets",
                        "ui.designs_index", "ui.design_project", "ui.design_board", "ui.design_release",
@@ -63,7 +63,8 @@ def create_app() -> Flask:
           f"{stats['families']} families, {stats['templates']} templates")
 
     # ── Initialise database ─────────────────────────────────────────
-    init_db(config.DB_URL)
+    # Preview mode must never write, so it only validates the schema.
+    init_db(config.DB_URL, None if config.READ_ONLY_PREVIEW else config.BACKUPS_DIR)
     print(f"  Database: {config.DB_URL}")
 
     # ── Register blueprints ─────────────────────────────────────────

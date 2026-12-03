@@ -12,12 +12,14 @@ from sqlalchemy import inspect
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = "0001_legacy"
-HEAD = "0009_part_deletion"
+HEAD = "0011_part_documents"
 MANIFESTS = {BASELINE: "legacy_schema.json", "0002_inventory": "inventory_schema.json",
              "0003_designs": "design_schema.json", "0004_library": "library_schema.json",
              "0005_serials": "serial_schema.json", "0006_jobs": "jobs_schema.json",
              "0007_builds": "builds_schema.json", "0008_document_id": "document_id_schema.json",
-             HEAD: "part_deletion_schema.json"}
+             "0009_part_deletion": "part_deletion_schema.json",
+             "0010_part_associations": "part_associations_schema.json",
+             HEAD: "part_documents_schema.json"}
 
 
 def alembic_config(connection):
@@ -74,10 +76,16 @@ def status(connection):
     return "legacy"
 
 
-def ensure_schema(engine):
-    """Bootstrap only an empty database; existing schemas require explicit upgrade."""
+def ensure_schema(engine, backups_dir=None):
+    """Bootstrap an empty database and, when backups_dir is given, apply pending
+    revisions to a recognized versioned database (after a verified backup).
+    Unversioned legacy databases still require the explicit upgrade command."""
     with engine.connect() as connection:
         state = status(connection)
+    if state == "upgrade_required" and backups_dir is not None:
+        result = upgrade(engine, backups_dir)
+        print(f"  Database upgraded to {result['revision']} (backup: {result['backup']})")
+        return
     if state == "empty":
         with engine.connect() as connection:
             try:

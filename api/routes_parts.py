@@ -8,6 +8,7 @@ from flask import request, jsonify
 from api import api_bp
 from db import get_session
 from services.parts_service import PartsService
+from services import document_service
 from services.search_service import SearchService
 import config
 from services.inventory_service import summary
@@ -140,6 +141,7 @@ def delete_part(dmtuid: str):
             return jsonify({"error": "not found"}), 404
         PartsService.delete(session, part)
         session.commit()
+        document_service.remove_part_files(part.dmtuid)
         return jsonify({"deleted": dmtuid.upper()})
     except Exception as exc:
         session.rollback()

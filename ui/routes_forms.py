@@ -14,7 +14,7 @@ from db.models import PartField
 from services.parts_service import PartsService
 from services.inventory_service import holdings
 from services.kicad_symbol_processor import KiCadSymbolProcessor
-from services import kicad_staging
+from services import kicad_staging, document_service
 from schema.loader import get_domains, domain_name, family_name
 from schema.templates import get_fields
 from schema.numbering import build_dmtuid
@@ -295,6 +295,7 @@ def part_delete(dmtuid: str):
             abort(404)
         PartsService.delete(session, part)
         session.commit()
+        document_service.remove_part_files(part.dmtuid)
         flash(f"Part {dmtuid} deleted.", "success")
         return redirect(url_for("ui.index"))
     except Exception as exc:

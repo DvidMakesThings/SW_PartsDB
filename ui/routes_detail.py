@@ -3,12 +3,16 @@ ui.routes_detail - Part detail view.
 """
 
 import json
-from flask import render_template, abort
+import secrets
+from flask import (abort, flash, redirect, render_template, request, send_file,
+                   session as browser_session, url_for)
+from sqlalchemy.exc import IntegrityError, OperationalError
 
 from ui import ui_bp
 from db import get_session
-from db.models import Part, PartImage, BoardDesign, PhysicalUnit, LibraryEntry, AssemblyDefinition
+from db.models import Part, PartDocument, PartImage, BoardDesign, PhysicalUnit, LibraryEntry, AssemblyDefinition
 from services.parts_service import PartsService
+from services import association_service, document_service
 from services.inventory_service import summary as inventory_summary
 from services.design_service import serial_enabled
 from services.supply_chain_service import get_pricing
@@ -64,8 +68,93 @@ def part_detail(dmtuid: str):
                            for state in ("active", "in-test", "faulty", "repaired", "retired", "waste")},
             library_entries=session.query(LibraryEntry).filter_by(part_id=part.dmtuid).all(),
             inventory=inventory_summary(session, part.dmtuid),
+            associations=association_service.for_part(session, part.dmtuid),
+            documents=document_service.for_part(session, part.dmtuid),
+            document_types=document_service.DOC_TYPES,
             used_assemblies=[a for a in session.query(AssemblyDefinition).all()
                              if any(line.get("part_id") == part.dmtuid for line in json.loads(a.lines_json))],
         )
+    finally:
+        session.close()
+
+
+def _change_part(dmtuid: str, change):
+    """CSRF-checked POST; change(session, created, obsolete) returns the flash message.
+    Files in `created` are removed if saving fails, files in `obsolete` after success."""
+    expected = browser_session.get("engineering_csrf")
+    if not expected or not secrets.compare_digest(expected.encode(), request.form.get("csrf", "").encode()):
+        abort(400, description="Form expired. Reload the page and try again.")
+    created, obsolete = [], []
+    session = get_session()
+    try:
+        if not PartsService.get(session, dmtuid):
+            abort(404)
+        message = change(session, created, obsolete)
+        session.commit()
+        flash(message, "success")
+        for path in obsolete:
+            path.unlink(missing_ok=True)
+    except (ValueError, IntegrityError, OperationalError) as exc:
+        session.rollback()
+        for path in created:
+            path.unlink(missing_ok=True)
+        flash(str(exc) if isinstance(exc, ValueError)
+              else "The change could not be saved. Reload and try again.", "danger")
+    finally:
+        session.close()
+    return redirect(url_for("ui.part_detail", dmtuid=dmtuid))
+
+
+@ui_bp.route("/part/<dmtuid>/associations", methods=["POST"])
+def part_association_add(dmtuid: str):
+    def change(session, created, obsolete):
+        row = association_service.add(session, dmtuid, request.form.get("target", ""),
+                                      request.form.get("note", ""))
+        return f"Associated {row.associated_dmtuid or association_service.distributor_name(row.url)}."
+    return _change_part(dmtuid, change)
+
+
+@ui_bp.route("/part/<dmtuid>/associations/<int:association_id>/delete", methods=["POST"])
+def part_association_delete(dmtuid: str, association_id: int):
+    def change(session, created, obsolete):
+        association_service.remove(session, dmtuid, association_id)
+        return "Association removed."
+    return _change_part(dmtuid, change)
+
+
+@ui_bp.route("/part/<dmtuid>/documents", methods=["POST"])
+def part_document_add(dmtuid: str):
+    def change(session, created, obsolete):
+        doc, path = document_service.add(session, dmtuid, request.form.get("doc_type", ""),
+                                         request.files.get("file"))
+        created.append(path)
+        return f"Uploaded {doc.filename}."
+    return _change_part(dmtuid, change)
+
+
+@ui_bp.route("/part/<dmtuid>/documents/<int:document_id>/delete", methods=["POST"])
+def part_document_delete(dmtuid: str, document_id: int):
+    def change(session, created, obsolete):
+        obsolete.append(document_service.remove(session, dmtuid, document_id))
+        return "Document removed."
+    return _change_part(dmtuid, change)
+
+
+@ui_bp.route("/part/<dmtuid>/documents/<int:document_id>")
+def part_document(dmtuid: str, document_id: int):
+    session = get_session()
+    try:
+        doc = session.get(PartDocument, document_id)
+        if not doc or doc.dmtuid != dmtuid:
+            abort(404)
+        path = document_service.file_path(doc)
+        if not path.is_file():
+            abort(404)
+        # Only PDFs open in the browser; everything else is a plain download.
+        inline = document_service.is_pdf(doc)
+        response = send_file(path, mimetype="application/pdf" if inline else "application/octet-stream",
+                             as_attachment=not inline, download_name=doc.filename, conditional=True)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
     finally:
         session.close()

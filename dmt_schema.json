@@ -1344,6 +1344,7 @@
         "11": "Sensor detector interfaces",
         "12": "PoE PD or PSE interface",
         "13": "LVDS Buffers",
+        "14": "Ethernet Switch",
         "99": "Special"
       },
       "ss": {
@@ -1995,6 +1996,7 @@
         "07": "Power (Mini-Fit/Micro-Fit class)",
         "08": "JST style",
         "09": "Barrier/screw (wire-to-board)",
+        "10": "High-speed connectors",
         "99": "Other"
       },
       "ss": {
@@ -2613,6 +2615,111 @@
         "40": "Ferrule 0.25-1.0 mm\u00b2",
         "41": "Ferrule 1.5-2.5 mm\u00b2",
         "42": "Ferrule 4-10 mm\u00b2",
+        "99": "Other"
+      }
+    },
+    "1101_Pushbutton_Tactile": {
+      "cc": {
+        "01": "Tactile, top-actuated",
+        "02": "Tactile, side-actuated",
+        "03": "Pushbutton momentary",
+        "04": "Pushbutton latching",
+        "05": "Membrane / snap dome",
+        "90": "Caps and accessories",
+        "99": "Special"
+      },
+      "ss": {
+        "01": "SMD",
+        "02": "THT",
+        "03": "Panel mount",
+        "99": "Other"
+      }
+    },
+    "1102_Toggle_Rocker_Selector_Rotary": {
+      "cc": {
+        "01": "Toggle",
+        "02": "Rocker",
+        "03": "Slide",
+        "04": "Rotary selector",
+        "05": "Rotary encoder",
+        "90": "Caps, knobs and accessories",
+        "99": "Special"
+      },
+      "ss": {
+        "01": "SMD",
+        "02": "THT",
+        "03": "Panel mount",
+        "99": "Other"
+      }
+    },
+    "1103_DIP_Thumbwheel_Keylock": {
+      "cc": {
+        "01": "DIP switch",
+        "02": "Piano DIP",
+        "03": "Rotary DIP / coded",
+        "04": "Thumbwheel",
+        "05": "Keylock",
+        "90": "Accessories",
+        "99": "Special"
+      },
+      "ss": {
+        "01": "SMD",
+        "02": "THT",
+        "03": "Panel mount",
+        "99": "Other"
+      }
+    },
+    "1104_Limit_Safety_EStop": {
+      "cc": {
+        "01": "Micro / snap-action",
+        "02": "Limit switch (industrial)",
+        "03": "Emergency stop",
+        "04": "Safety interlock",
+        "05": "Reed switch",
+        "06": "Tilt / vibration",
+        "90": "Accessories",
+        "99": "Special"
+      },
+      "ss": {
+        "01": "SMD",
+        "02": "THT",
+        "03": "Panel mount",
+        "04": "Chassis / screw mount",
+        "05": "Wire leads",
+        "99": "Other"
+      }
+    },
+    "1105_Keypads_Joysticks_Navigation": {
+      "cc": {
+        "01": "Keypad, mechanical keys",
+        "02": "Keypad, membrane",
+        "03": "Joystick analog",
+        "04": "Joystick digital",
+        "05": "Navigation / multi-direction switch",
+        "06": "Capacitive touch",
+        "99": "Special"
+      },
+      "ss": {
+        "01": "SMD",
+        "02": "THT",
+        "03": "Panel mount",
+        "04": "Adhesive",
+        "99": "Other"
+      }
+    },
+    "1199_HMI_Accessories_Lenses": {
+      "cc": {
+        "01": "Caps and knobs",
+        "02": "Lenses and bezels",
+        "03": "Protective covers / guards",
+        "04": "Legend plates / labels",
+        "05": "Mounting hardware",
+        "99": "Special"
+      },
+      "ss": {
+        "01": "Snap-on",
+        "02": "Screw / nut",
+        "03": "Adhesive",
         "99": "Other"
       }
     },
@@ -3285,6 +3392,111 @@
         "05": "For ROCK / Radxa",
         "06": "For Orange Pi",
         "07": "Universal",
+        "99": "Other"
+      }
+    },
+    "2701_Primary_Cells": {
+      "cc": {
+        "01": "Alkaline",
+        "02": "Lithium (Li-MnO2, CR)",
+        "03": "Lithium thionyl chloride (Li-SOCl2)",
+        "04": "Silver oxide",
+        "05": "Zinc-air",
+        "06": "Zinc-carbon",
+        "99": "Special"
+      },
+      "ss": {
+        "01": "Coin / button",
+        "02": "Cylindrical",
+        "03": "Prismatic (incl. 9V)",
+        "99": "Other"
+      }
+    },
+    "2702_Rechargeable_Cells": {
+      "cc": {
+        "01": "Li-ion",
+        "02": "LiPo",
+        "03": "LiFePO4",
+        "04": "NiMH",
+        "05": "NiCd",
+        "06": "Lead-acid (SLA)",
+        "99": "Special"
+      },
+      "ss": {
+        "01": "Coin / button",
+        "02": "Cylindrical",
+        "03": "Prismatic",
+        "04": "Pouch",
+        "99": "Other"
+      }
+    },
+    "2703_Battery_Chargers": {
+      "cc": {
+        "01": "Li-ion / LiPo",
+        "02": "LiFePO4",
+        "03": "NiMH / NiCd",
+        "04": "Lead-acid",
+        "05": "Multi-chemistry",
+        "99": "Special"
+      },
+      "ss": {
+        "01": "Desktop / cradle",
+        "02": "Wall plug-in",
+        "03": "PCB module / board",
+        "04": "Inline / cable",
+        "99": "Other"
+      }
+    },
+    "2704_Battery_Holders_Clips_Contacts": {
+      "cc": {
+        "01": "Holder, open",
+        "02": "Holder, enclosed",
+        "03": "Battery connectors (9V snap, blade, pogo)",
+        "04": "Contacts and springs",
+        "05": "Clips",
+        "06": "Retainers / straps",
+        "99": "Special"
+      },
+      "ss": {
+        "01": "SMD",
+        "02": "THT",
+        "03": "Wire leads",
+        "04": "Panel / chassis mount",
+        "99": "Other"
+      }
+    },
+    "2705_Battery_Packs": {
+      "cc": {
+        "01": "Li-ion",
+        "02": "LiPo",
+        "03": "LiFePO4",
+        "04": "NiMH",
+        "05": "NiCd",
+        "06": "Lead-acid",
+        "07": "Primary pack",
+        "99": "Special"
+      },
+      "ss": {
+        "01": "Bare wire leads",
+        "02": "Connector-terminated",
+        "03": "Screw / spade terminals",
+        "99": "Other"
+      }
+    },
+    "2799_Battery_Accessories": {
+      "cc": {
+        "01": "Protection boards / BMS",
+        "02": "Balance leads and harnesses",
+        "03": "Insulator rings / fish paper",
+        "04": "Nickel strip and busbars",
+        "05": "Battery monitors / indicators",
+        "06": "Storage cases",
+        "99": "Special"
+      },
+      "ss": {
+        "01": "PCB / module",
+        "02": "Loose / bulk material",
+        "03": "Cable assembly",
         "99": "Other"
       }
     },

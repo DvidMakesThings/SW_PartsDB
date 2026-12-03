@@ -87,9 +87,22 @@ def test_fresh_schema_and_repeat_upgrade(tmp_path):
     ensure_schema(engine)
     with engine.connect() as connection:
         assert status(connection) == "current"
-        assert len(inspect(connection).get_table_names()) == 27
+        assert len(inspect(connection).get_table_names()) == 29
     assert upgrade(engine, tmp_path / "backups")["status"] == "current"
     assert not (tmp_path / "backups").exists()
+    engine.dispose()
+
+
+def test_startup_upgrades_older_versioned_database_after_backup(tmp_path):
+    engine = create_engine(f"sqlite:///{(tmp_path / 'older.sqlite').as_posix()}")
+    with engine.begin() as c:
+        command.upgrade(alembic_config(c), "0009_part_deletion")
+    with pytest.raises(RuntimeError, match="db-upgrade"):
+        ensure_schema(engine)
+    ensure_schema(engine, tmp_path / "backups")
+    with engine.connect() as connection:
+        assert status(connection) == "current"
+    assert len(list((tmp_path / "backups").glob("*.sqlite"))) == 1
     engine.dispose()
 
 
@@ -133,7 +146,7 @@ def test_populated_design_database_upgrades_with_serial_history(tmp_path):
             (id,unit_id,title,description,severity,status,resolution,created_at)
             VALUES (1,1,'Watchdog fault','Recorded before upgrade','minor','open','',CURRENT_TIMESTAMP)""")
     result = upgrade(engine, tmp_path / 'backups')
-    assert result['revision'] == '0009_part_deletion'
+    assert result['revision'] == '0011_part_documents'
     with engine.connect() as c:
         assert status(c) == 'current'
         assert c.exec_driver_sql('PRAGMA foreign_key_check').all() == []

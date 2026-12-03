@@ -16,8 +16,8 @@ _engine = None
 _SessionLocal: sessionmaker | None = None
 
 
-def init_db(db_url: str) -> None:
-    """Validate schema before opening application sessions."""
+def init_db(db_url: str, backups_dir=None) -> None:
+    """Validate (and, with backups_dir, upgrade) the schema before opening sessions."""
     global _engine, _SessionLocal
 
     _SessionLocal = None
@@ -26,7 +26,7 @@ def init_db(db_url: str) -> None:
     _engine = create_engine(db_url, echo=False, future=True)
 
     # Check before enabling WAL or applying any application schema changes.
-    ensure_schema(_engine)
+    ensure_schema(_engine, backups_dir)
     # Discard the schema-check connection so connect listeners below apply
     # to every connection used by application sessions.
     _engine.dispose()

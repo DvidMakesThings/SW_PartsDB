@@ -559,3 +559,49 @@ class PartImage(Base):
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     part = relationship("Part", back_populates="images")
+
+
+class PartAssociation(Base):
+    """
+    Associated product of a part (e.g. a mating connector).
+
+    Points either to another existing part (``associated_dmtuid``) or to an
+    external distributor URL.  A part-to-part row is shown on both parts, so a
+    single row forms the crosslink.
+    """
+    __tablename__ = "part_associations"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    dmtuid = Column(String(20), ForeignKey("parts.dmtuid", ondelete="CASCADE"),
+                    nullable=False, index=True)
+    associated_dmtuid = Column(String(20), ForeignKey("parts.dmtuid", ondelete="CASCADE"),
+                               nullable=True, index=True)
+    url = Column(Text, nullable=False, default="")
+    note = Column(String(200), nullable=False, default="")
+    created_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+
+    part = relationship("Part", foreign_keys=[dmtuid])
+    associated_part = relationship("Part", foreign_keys=[associated_dmtuid])
+
+    __table_args__ = (
+        CheckConstraint("(associated_dmtuid IS NULL) <> (url = '')", name="ck_association_target"),
+        CheckConstraint("associated_dmtuid IS NULL OR associated_dmtuid <> dmtuid",
+                        name="ck_association_not_self"),
+    )
+
+
+class PartDocument(Base):
+    """
+    Uploaded documentation file of a part (e.g. NDA datasheets, archives).
+    Files are stored under PART_DOCUMENTS_DIR/<dmtuid>/<stored_name>.
+    """
+    __tablename__ = "part_documents"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    dmtuid = Column(String(20), ForeignKey("parts.dmtuid", ondelete="CASCADE"),
+                    nullable=False, index=True)
+    doc_type = Column(String(100), nullable=False)
+    filename = Column(String(300), nullable=False)
+    stored_name = Column(String(100), nullable=False)
+    size = Column(BigInteger, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))

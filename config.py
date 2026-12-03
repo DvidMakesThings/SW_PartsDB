@@ -12,6 +12,8 @@ TEMPLATES_PATH = _local.path("templates", BASE_DIR / "dmt_templates.json", "DMTD
 CSV_SEED_PATH = _local.path("csv_seed", BASE_DIR / "DMT_Partslib.csv", "DMTDB_CSV_SEED", optional=True)
 DATASHEETS_DIR = _local.path("datasheets", BASE_DIR / "datasheets", "DMTDB_DATASHEETS_DIR")
 PART_IMAGES_DIR = _local.path("part_images", BASE_DIR / "part_images", "DMTDB_PART_IMAGES_DIR")
+# Kept under the gitignored instance folder: may contain NDA documents.
+PART_DOCUMENTS_DIR = _local.path("part_documents", BASE_DIR / "instance" / "part_documents", "DMTDB_PART_DOCUMENTS_DIR")
 STAGING_DIR = _local.path("staging", BASE_DIR / "_staging", "DMTDB_STAGING_DIR")
 KICAD_LIBS_DIR = _local.path("kicad_libs", BASE_DIR / "kicad_libs", "DMTDB_KICAD_LIBS_DIR")
 KICAD_SYMBOLS_DIR = _local.path("kicad_symbols", KICAD_LIBS_DIR / "symbols", "DMTDB_KICAD_SYMBOLS_DIR")

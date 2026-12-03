@@ -12,7 +12,8 @@ import json
 import re
 from sqlalchemy.orm import Session
 
-from db.models import Part, PartField, StockReservation
+from sqlalchemy import or_
+from db.models import Part, PartAssociation, PartDocument, PartField, StockReservation
 from schema.numbering import build_dmtuid
 from schema.templates import get_fields
 from import_engine.field_map import DIRECT_FIELDS, SKIP_FOR_EAV
@@ -250,6 +251,11 @@ class PartsService:
                 holding.deleted_dmtuid = part.dmtuid
                 holding.dmtuid = None
                 holding.version += 1
+            session.query(PartAssociation).filter(or_(
+                PartAssociation.dmtuid == part.dmtuid,
+                PartAssociation.associated_dmtuid == part.dmtuid,
+            )).delete(synchronize_session="fetch")
+            session.query(PartDocument).filter_by(dmtuid=part.dmtuid).delete(synchronize_session="fetch")
             session.flush()
             session.delete(part)
             session.flush()

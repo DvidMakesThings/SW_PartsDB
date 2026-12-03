@@ -38,7 +38,7 @@ def create_bundle(engine):
                 if not path.is_file() or path.stat().st_size != size or sha256(path) != digest:
                     raise ValueError('Referenced archive file is missing or damaged; backup was not completed')
                 files['artifacts/' + digest[:2] + '/' + digest + '.blob'] = path
-    for label, directory in [('part_images', config.PART_IMAGES_DIR), ('datasheets', config.DATASHEETS_DIR), ('kicad_libs', config.KICAD_LIBS_DIR)]:
+    for label, directory in [('part_images', config.PART_IMAGES_DIR), ('part_documents', config.PART_DOCUMENTS_DIR), ('datasheets', config.DATASHEETS_DIR), ('kicad_libs', config.KICAD_LIBS_DIR)]:
         root = directory.resolve()
         if root.is_dir():
             for path in root.rglob('*'):

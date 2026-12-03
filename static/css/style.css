@@ -786,6 +786,41 @@ th.ds-header {
   word-break: break-word;
 }
 
+.detail-col-left { grid-column: 1; }
+.detail-col-right { grid-column: 2; }
+
+@media (max-width: 768px) {
+  .detail-col-left, .detail-col-right { grid-column: auto; }
+}
+
+/* ── Associated products ────────────────────────────────────── */
+
+.assoc-table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+.assoc-table td { padding: .45rem .4rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+.assoc-table th {
+  padding: 0 .4rem .4rem; border-bottom: 1px solid var(--border); text-align: left;
+  color: var(--text-dim); font-size: .78rem; font-weight: 600;
+}
+.assoc-table th:first-child { padding-left: 0; }
+.assoc-table tr:last-child td { border-bottom: none; }
+.assoc-table td:first-child { padding-left: 0; }
+.assoc-product { width: 45%; overflow-wrap: anywhere; }
+.assoc-dmtuid { font-family: var(--mono); color: var(--accent); }
+.assoc-sub { color: var(--text-dim); font-size: .78rem; margin-top: .15rem; }
+.assoc-actions { width: 1%; text-align: right; }
+.assoc-remove {
+  background: none; border: none; color: var(--text-dim); cursor: pointer;
+  font-size: 1.1rem; line-height: 1; padding: 0 .25rem;
+}
+.assoc-remove:hover:not(:disabled) { color: var(--red); }
+.assoc-empty, .assoc-hint { color: var(--text-dim); font-size: .8rem; }
+.assoc-form { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .9rem; }
+.assoc-form input {
+  flex: 1 1 160px; min-width: 0; padding: .45rem .6rem; background: var(--bg); color: var(--text);
+  border: 1px solid var(--border); border-radius: 5px; font: inherit; font-size: .85rem;
+}
+.assoc-hint { margin-top: .5rem; }
+
 /* ── Form ───────────────────────────────────────────────────── */
 
 .form-grid {

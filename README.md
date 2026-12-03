@@ -124,6 +124,8 @@ Click any part row to view its complete details.
 | **Core Info** | Manufacturer, description, RoHS status (Yes/No), location, datasheet link |
 | **Classification** | Domain, Family, Class, Style badges with human-readable names |
 | **Template Fields** | All EAV fields specific to this component type (e.g., Capacitance, Voltage - Rated, Tolerance for capacitors) |
+| **Documentation** | Uploaded files with a document type, e.g. NDA datasheets or design archives. Any file type is accepted; PDFs open in a new browser tab, other files download. Files are stored in `instance/part_documents` (gitignored, configurable as `part_documents`) and included in backup bundles. Anyone who can open the web interface can download them. |
+| **Associated Products** | Mating connectors, accessories or alternatives, shown beside the technical parameters. Add an existing part by DMTUID or exact MPN (suggestions appear while typing) or paste a distributor URL, with an optional note. A link to another DMT part is a crosslink: it appears on both parts, and removing it from either page removes it for both. |
 | **KiCad Links** | Symbol, footprint, and 3D model references |
 | **Actions** | Edit and Delete buttons |
 
@@ -907,6 +909,25 @@ No code changes required – SQLAlchemy handles the differences.
 | `dmtuid` | VARCHAR FK | Reference to parts table |
 | `field_name` | VARCHAR | Field name (indexed) |
 | `field_value` | TEXT | Field value |
+
+**`part_documents` table (uploaded documentation):**
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | INTEGER PK | Auto-increment ID |
+| `dmtuid` | VARCHAR FK | Part the document belongs to |
+| `doc_type` | VARCHAR | Document type, e.g. Datasheet |
+| `filename` | VARCHAR | Original filename used for downloads |
+| `stored_name` | VARCHAR | Random name of the stored file |
+| `size` | BIGINT | File size in bytes |
+
+**`part_associations` table (associated products):**
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | INTEGER PK | Auto-increment ID |
+| `dmtuid` | VARCHAR FK | Part the link was added on |
+| `associated_dmtuid` | VARCHAR FK, nullable | Linked DMT part (shown on both parts) |
+| `url` | TEXT | External distributor link (used when `associated_dmtuid` is empty) |
+| `note` | VARCHAR | Optional note, e.g. "Mating plug" |
 
 ---
 

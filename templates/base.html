@@ -12,7 +12,7 @@
 <body>
   {% if read_only_preview %}
   <div role="status" style="padding:.7rem 1rem; background:#5b4300; color:#fff; text-align:center;">
-    Read-only development preview · Separate database snapshot · Changes are not saved here.
+    Read-only development preview | Separate database snapshot | Changes are not saved here.
     {% if preview_production_url %}<a href="{{ preview_production_url }}" style="color:#fff; text-decoration:underline;">Open production</a>{% endif %}
   </div>
   {% endif %}
@@ -109,7 +109,7 @@
     <div class="niimbot-modal-content">
       <div class="niimbot-modal-header">
         <h3>Niimbot B1 Printer</h3>
-        <button class="niimbot-modal-close" onclick="closeNiimbotGlobalModal()">&times;</button>
+        <button class="niimbot-modal-close" onclick="closeNiimbotGlobalModal()">x</button>
       </div>
       <div class="niimbot-modal-body">
         <div id="niimbotGlobalConnStatus" class="niimbot-status">
@@ -466,6 +466,7 @@
   </div>
 
   {% block scripts %}{% endblock %}
+  <script src="/static/js/engineering.js"></script>
 </body>
 
 </html>

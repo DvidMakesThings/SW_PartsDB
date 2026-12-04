@@ -17,20 +17,99 @@ from services.inventory_service import lock_inventory
 from services.document_ids import pbom_document_id
 import config
 
+# Every role an archived file can have; older files keep their original role.
 ARTIFACT_ROLES = {
-    "source_snapshot": "Source / complete project ZIP", "schematic": "Schematic source",
-    "pcb": "Board source", "manufacturing": "Manufacturing exports",
-    "submitted_manufacturing": "Exact package submitted to factory",
-    "factory_return": "Factory-returned files", "bom": "Bill of materials",
-    "placement": "Placement / CPL", "schematic_pdf": "Schematic PDF",
-    "board_preview": "Board image", "mechanical": "Mechanical / STEP",
-    "dependency": "Library dependencies", "firmware_binary": "Firmware binary",
-    "test_report": "Test report", "notes": "Supporting document",
+    "schematic_pdf": "Schematic (SCH)", "pcb": "PCB", "manufacturing": "Gerber", "bom": "BOM",
+    "placement": "CPL", "manufacturing_doc": "Manufacturing documentation (MF)", "notes": "Other",
+    "submitted_manufacturing": "Gerber (submitted to factory)", "source_snapshot": "Full project (ZIP)",
+    "schematic": "Schematic source", "factory_return": "Factory-returned files", "board_preview": "Photo / image",
+    "mechanical": "Mechanical / STEP", "dependency": "Library dependencies", "firmware_binary": "Firmware binary",
+    "test_report": "Test report",
 }
-RELEASE_REQUIRED_ROLES = {"source_snapshot", "schematic_pdf", "manufacturing", "bom", "placement", "dependency"}
+# Offered when uploading to a draft version, in this order.
+UPLOAD_ROLES = ["source_snapshot", "schematic_pdf", "pcb", "manufacturing", "bom", "placement", "manufacturing_doc", "notes"]
+# A complete version: SCH + PCB + GERBER + BOM + CPL + MF.
+RELEASE_REQUIRED_ROLES = {"schematic_pdf", "pcb", "manufacturing", "bom", "placement", "manufacturing_doc"}
+ROLE_EQUIVALENTS = {"submitted_manufacturing": "manufacturing", "schematic": "schematic_pdf"}
 SUPPORTING_ROLES = {"factory_return", "test_report", "notes"}
 EVENT_KINDS = {"note", "firmware", "modification", "test", "fault", "repair", "status", "location", "correction"}
 UNIT_STATUSES = ("active", "in-test", "faulty", "repaired", "retired", "waste")
+# First matching pattern (case-insensitive, on the filename) picks the default role of an upload.
+# Follows the DMT naming: GERBER-/BOM-/CPL- prefixes and -SCH-/-PCB-/-MF- document types.
+ROLE_RULES = [
+    (r"(^|[^a-z])gerber", "manufacturing"),
+    (r"(^|[^a-z]|jlc)cpl|placement|pick.?place", "placement"),
+    (r"(^|[^a-z]|jlc)bom.*\.(csv|tsv|xlsx?)$", "bom"),
+    (r"(^|[^a-z])mf[-_]v\d{3}", "manufacturing_doc"),
+    (r"(^|[^a-z])sch[-_]v\d{3}|schematic|\.kicad_sch$", "schematic_pdf"),
+    (r"(^|[^a-z])pcb[-_]v\d{3}|\.kicad_pcb$|(board|pcb|layout)[^/]*\.pdf$", "pcb"),
+    (r"\.zip$", "source_snapshot"),
+]
+
+
+def zip_entry_role(name):
+    """Role of a file inside a project ZIP, from its path (DMT project layout)."""
+    lower = name.lower()
+    if lower.endswith("/"):
+        return None
+    role = guess_role(lower)
+    if role == "notes" and re.search(r"(^|/)doc/[^/]*\.pdf$", lower):
+        role = "schematic_pdf"
+    return role if role in RELEASE_REQUIRED_ROLES else None
+
+
+def version_contents(artifacts):
+    """For each required role: uploaded files and files found inside uploaded ZIPs,
+    as {"label", "artifact", "entry"} (entry is the path inside the ZIP, or None)."""
+    found = {role: [] for role in UPLOAD_ROLES if role in RELEASE_REQUIRED_ROLES}
+    for a in artifacts:
+        role = ROLE_EQUIVALENTS.get(a.role, a.role)
+        if role in found:
+            found[role].append({"label": a.filename, "artifact": a, "entry": None})
+    for a in artifacts:
+        entries = {}
+        for entry in json.loads(a.archive_manifest or "[]"):
+            role = zip_entry_role(entry["name"])
+            if role:
+                entries.setdefault(role, []).append(entry["name"])
+        for role, names in entries.items():
+            # Names that say what they are come before files only recognised by their folder.
+            names.sort(key=lambda n, r=role: (guess_role(n.lower()) != r, source_rank(n)))
+            found[role] += [{"label": f"{a.filename}: {n}", "artifact": a, "entry": n} for n in names]
+    return found
+
+
+def source_rank(name):
+    """Sort key: DMT-named files, then PDF/ZIP/CSV, then shallow paths first."""
+    lower = name.lower()
+    return ("dmt-hw-" not in lower, not lower.endswith((".pdf", ".zip", ".csv")), lower.count("/"), lower)
+
+
+def present_roles(artifacts):
+    return {role for role, sources in version_contents(artifacts).items() if sources}
+
+
+def event_file_role(filename, kind):
+    """Default role of a file attached to a unit event."""
+    lower = filename.lower()
+    if lower.endswith((".png", ".jpg", ".jpeg", ".webp")):
+        return "board_preview"
+    if lower.endswith((".bin", ".hex", ".elf", ".uf2")):
+        return "firmware_binary"
+    return "test_report" if kind == "test" else "notes"
+
+
+def missing_roles(roles):
+    present = {ROLE_EQUIVALENTS.get(role, role) for role in roles}
+    return sorted(RELEASE_REQUIRED_ROLES - present, key=UPLOAD_ROLES.index)
+
+
+def guess_role(filename):
+    name = (filename or "").lower()
+    for pattern, role in ROLE_RULES:
+        if re.search(pattern, name):
+            return role
+    return "notes"
 
 
 def serial_enabled(session, part):
@@ -81,7 +160,7 @@ def create_board(session, project_id, code, name, description="", part_id=""):
         raise ValueError("Choose an active project")
     code = str(code).strip().zfill(2)
     if not re.fullmatch(r"[0-9]{2}", code) or code == "00":
-        raise ValueError("Board code must be 01–99")
+        raise ValueError("Board code must be 01-99")
     board = BoardDesign(project_id=project.id, code=code, name=required(name, "Board name"),
                         description=description.strip(), part_id=_part(session, part_id))
     session.add(board)
@@ -107,6 +186,51 @@ def create_release(session, board_id, revision, notes="", source_commit="", tool
     return release
 
 
+def open_design(session, document_id, name="", repository_url="", notes=""):
+    """Project, board and version all come from DOCUMENT_ID; missing levels are created.
+    Returns the draft release that new files belong to."""
+    from services.document_ids import document_id_parts
+    normalized, code, board_code, version = document_id_parts(document_id)
+    project = session.scalar(select(DesignProject).where(DesignProject.code == code))
+    if project is None:
+        if not str(name or "").strip():
+            raise ValueError("Enter a project name; this is the first upload for " + code)
+        project = create_project(session, normalized, name, "", repository_url)
+    elif project.archived:
+        raise ValueError(f"Project {code} is archived")
+    elif repository_url.strip() and not project.repository_url:
+        if not repository_url.strip().startswith(("https://", "http://", "git@github.com:")):
+            raise ValueError("Repository URL must be an HTTP(S) link")
+        project.repository_url = repository_url.strip()
+    board_code = board_code or "01"
+    board = session.scalar(select(BoardDesign).where(BoardDesign.project_id == project.id,
+                                                     BoardDesign.code == board_code))
+    if board is None:
+        board = create_board(session, project.id, board_code, project.name)
+    release = session.scalar(select(DesignRelease).where(DesignRelease.board_id == board.id,
+                                                         DesignRelease.revision == version))
+    if release is None:
+        return create_release(session, board.id, version, notes)
+    if release.status != "draft":
+        raise ValueError(f"{normalized} is already published; use a new version number")
+    if notes.strip() and not release.notes:
+        release.notes = notes.strip()
+    return release
+
+
+def release_document_id(release):
+    """DOCUMENT_ID of a version, when its revision uses the Vxxx format."""
+    project, board = release.board.project, release.board
+    if not re.fullmatch(r"V\d{3}", release.revision):
+        return ""
+    segment = f"{board.code}-" if board.code != "01" or f"-{board.code}-PBOM-" in (project.document_id or "") else ""
+    return f"DMT-HW-{project.code}-{segment}PBOM-{release.revision}"
+
+
+# Unpacked size of an archived ZIP; the compression-ratio check below guards against zip bombs.
+ZIP_MAX_EXPANDED = 1024 * 1024 * 1024
+
+
 def _inspect_zip(path):
     entries, expanded = [], 0
     try:
@@ -122,8 +246,8 @@ def _inspect_zip(path):
                 if stat.S_ISLNK(info.external_attr >> 16) or info.flag_bits & 1:
                     raise ValueError("Archive links and encrypted entries are not supported")
                 expanded += info.file_size
-                if expanded > 500 * 1024 * 1024 or info.file_size > 100 * 1024 * 1024:
-                    raise ValueError("Expanded archive exceeds the size limit")
+                if expanded > ZIP_MAX_EXPANDED:
+                    raise ValueError("The ZIP unpacks to more than 1 GB; leave large files such as backups or videos out")
                 if info.file_size > max(info.compress_size, 1) * 500:
                     raise ValueError("Archive compression ratio exceeds the limit")
                 entries.append({"name": name, "size": info.file_size, "directory": info.is_dir()})
@@ -201,6 +325,37 @@ def add_artifact(session, stream, filename, role, *, release_id=None, event_id=N
     return artifact
 
 
+def _draft_artifact(session, release_id, artifact_id):
+    artifact = session.get(DesignArtifact, artifact_id)
+    if not artifact or artifact.release_id != release_id:
+        raise ValueError("This file no longer exists")
+    if artifact.release.status != "draft":
+        raise ValueError("Files of a published version cannot be changed")
+    return artifact
+
+
+def set_artifact_role(session, release_id, artifact_id, role):
+    artifact = _draft_artifact(session, release_id, artifact_id)
+    if role not in ARTIFACT_ROLES:
+        raise ValueError("Choose a valid role")
+    if role == "source_snapshot" and not artifact.filename.lower().endswith(".zip"):
+        raise ValueError("A source snapshot must be a complete project ZIP")
+    artifact.role = role
+    session.flush()
+
+
+def remove_artifact(session, release_id, artifact_id):
+    """Remove a file from a draft version; a BOM read from it is removed too."""
+    from db.models import AssemblyDefinition
+    artifact = _draft_artifact(session, release_id, artifact_id)
+    definition = session.scalar(select(AssemblyDefinition).where(AssemblyDefinition.source_artifact_id == artifact.id))
+    if definition:
+        session.delete(definition)
+        session.flush()
+    session.delete(artifact)
+    session.flush()
+
+
 def publish_release(session, release_id, missing_reason=""):
     release = session.get(DesignRelease, release_id)
     if not release:
@@ -210,12 +365,12 @@ def publish_release(session, release_id, missing_reason=""):
     if release.status != "draft":
         raise ValueError("This release is already frozen")
     artifacts = list(session.scalars(select(DesignArtifact).where(DesignArtifact.release_id == release.id)))
-    roles = {a.role for a in artifacts}
-    if "source_snapshot" not in roles or not release.notes:
-        raise ValueError("Publishing requires a source snapshot and release notes")
-    missing = sorted(RELEASE_REQUIRED_ROLES - roles)
-    if (missing or not release.dependency_notes or "UNRESOLVED:" in release.dependency_notes) and not missing_reason.strip():
-        raise ValueError("Record why missing artifacts/dependencies are absent before publishing")
+    roles = present_roles(artifacts)
+    if not release.notes:
+        raise ValueError("Publishing requires release notes")
+    missing = missing_roles(roles)
+    if (missing or "UNRESOLVED:" in release.dependency_notes) and not missing_reason.strip():
+        raise ValueError("Record why missing files or dependencies are absent before publishing")
     for artifact in artifacts:
         verify_artifact(artifact)
     from db.models import AssemblyDefinition

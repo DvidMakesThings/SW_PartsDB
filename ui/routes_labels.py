@@ -4,6 +4,7 @@ ui.routes_labels - Label printing functionality.
 Generate SVG labels for ESD bags and reels with DMTUID barcodes.
 """
 
+from xml.sax.saxutils import escape as _xml
 from flask import render_template, request, Response, jsonify
 
 from ui import ui_bp
@@ -15,10 +16,10 @@ from schema.loader import get_domains
 
 # Label size definitions: (width_mm, height_mm, name)
 LABEL_SIZES = {
-    "50x30": (50, 30, "50 × 30 mm (Small)"),
-    "75x50": (75, 50, "75 × 50 mm (Medium)"),
-    "100x50": (100, 50, "100 × 50 mm (Large)"),
-    "4x6": (101.6, 152.4, "4\" × 6\" (Shipping)"),  # 4" x 6" in mm
+    "50x30": (50, 30, "50 x 30 mm (Small)"),
+    "75x50": (75, 50, "75 x 50 mm (Medium)"),
+    "100x50": (100, 50, "100 x 50 mm (Large)"),
+    "4x6": (101.6, 152.4, "4\" x 6\" (Shipping)"),  # 4" x 6" in mm
 }
 
 
@@ -26,7 +27,7 @@ def _truncate(text: str, max_len: int) -> str:
     """Truncate text with ellipsis if too long."""
     if not text:
         return ""
-    return text[:max_len-1] + "…" if len(text) > max_len else text
+    return text[:max_len-3] + "..." if len(text) > max_len else text
 
 
 def _get_package(part: Part) -> str:
@@ -54,11 +55,11 @@ def _generate_label_50x30(part: Part, for_print: bool = False) -> str:
     # Scale: viewBox 500x300 = 50x30mm (10 units per mm)
     barcode = generate_barcode_svg_centered(part.dmtuid, 250, 190, width=450, height=75)
     
-    mpn = _truncate(part.mpn or "", 25)
-    mfr = _truncate(part.manufacturer or "", 25)
-    desc = _truncate(part.description or "", 35)
-    value = part.value or ""
-    package = _get_package(part)
+    mpn = _xml(_truncate(part.mpn or "", 25))
+    mfr = _xml(_truncate(part.manufacturer or "", 25))
+    desc = _xml(_truncate(part.description or "", 35))
+    value = _xml(part.value or "")
+    package = _xml(_get_package(part))
     
     frame = '' if for_print else '<rect x="5" y="5" width="490" height="290" fill="none" stroke="#ccc" stroke-width="1" stroke-dasharray="5,5"/>'
     
@@ -89,11 +90,11 @@ def _generate_label_75x50(part: Part, for_print: bool = False) -> str:
     # Scale: viewBox 750x500 = 75x50mm (10 units per mm)
     barcode = generate_barcode_svg_centered(part.dmtuid, 375, 350, width=620, height=85)
     
-    mpn = _truncate(part.mpn or "", 35)
-    mfr = _truncate(part.manufacturer or "", 35)
-    desc = _truncate(part.description or "", 50)
-    value = part.value or ""
-    package = _get_package(part)
+    mpn = _xml(_truncate(part.mpn or "", 35))
+    mfr = _xml(_truncate(part.manufacturer or "", 35))
+    desc = _xml(_truncate(part.description or "", 50))
+    value = _xml(part.value or "")
+    package = _xml(_get_package(part))
     
     frame = '' if for_print else '<rect x="5" y="5" width="740" height="490" fill="none" stroke="#ccc" stroke-width="1" stroke-dasharray="5,5"/>'
     
@@ -124,11 +125,11 @@ def _generate_label_100x50(part: Part, for_print: bool = False) -> str:
     # Scale: viewBox 1000x500 = 100x50mm (10 units per mm)
     barcode = generate_barcode_svg_centered(part.dmtuid, 500, 350, width=800, height=85)
     
-    mpn = _truncate(part.mpn or "", 45)
-    mfr = _truncate(part.manufacturer or "", 45)
-    desc = _truncate(part.description or "", 70)
-    value = part.value or ""
-    package = _get_package(part)
+    mpn = _xml(_truncate(part.mpn or "", 45))
+    mfr = _xml(_truncate(part.manufacturer or "", 45))
+    desc = _xml(_truncate(part.description or "", 70))
+    value = _xml(part.value or "")
+    package = _xml(_get_package(part))
     
     frame = '' if for_print else '<rect x="5" y="5" width="990" height="490" fill="none" stroke="#ccc" stroke-width="1" stroke-dasharray="5,5"/>'
     
@@ -159,11 +160,11 @@ def _generate_label_4x6(part: Part, for_print: bool = False) -> str:
     # Scale: viewBox 1016x1524 = 101.6x152.4mm (10 units per mm)
     barcode = generate_barcode_svg_centered(part.dmtuid, 508, 1300, width=850, height=150)
     
-    mpn = part.mpn or ""
-    mfr = part.manufacturer or ""
+    mpn = _xml(part.mpn or "")
+    mfr = _xml(part.manufacturer or "")
     desc = part.description or ""
-    value = part.value or ""
-    package = _get_package(part)
+    value = _xml(part.value or "")
+    package = _xml(_get_package(part))
     
     frame = '' if for_print else '<rect x="10" y="10" width="996" height="1504" fill="none" stroke="#ccc" stroke-width="2" stroke-dasharray="10,10"/>'
     
@@ -180,8 +181,8 @@ def _generate_label_4x6(part: Part, for_print: bool = False) -> str:
   <text x="40" y="420" font-size="48" font-family="Arial, sans-serif"><tspan font-weight="bold">Package:</tspan> {package}</text>
   
   <text x="40" y="520" font-size="40" font-family="Arial, sans-serif"><tspan font-weight="bold">Description:</tspan></text>
-  <text x="40" y="580" font-size="36" font-family="Arial, sans-serif" fill="#333">{_truncate(desc, 50)}</text>
-  <text x="40" y="640" font-size="36" font-family="Arial, sans-serif" fill="#333">{_truncate(desc[50:] if len(desc) > 50 else "", 50)}</text>
+  <text x="40" y="580" font-size="36" font-family="Arial, sans-serif" fill="#333">{_xml(_truncate(desc, 50))}</text>
+  <text x="40" y="640" font-size="36" font-family="Arial, sans-serif" fill="#333">{_xml(_truncate(desc[50:] if len(desc) > 50 else "", 50))}</text>
   
   <rect x="40" y="720" width="936" height="400" fill="#fafafa" stroke="#ddd" stroke-width="1"/>
   <text x="55" y="770" font-size="32" font-family="Arial, sans-serif" fill="#999">Notes:</text>
@@ -539,3 +540,107 @@ def niimbot_batch_print():
         return jsonify({"error": str(e)}), 500
     finally:
         session.close()
+
+
+# =============================================================================
+# Serial number label sheets
+# =============================================================================
+
+# One 76 × 50 mm label holds 2 columns × 5 rows of 36 × 10 mm serial labels.
+SHEET_W, SHEET_H, SN_COLS, SN_ROWS, SN_W, SN_H = 76, 50, 2, 5, 36, 10
+
+
+def _serial_sheet_svg(serials, cut_lines):
+    margin_x = (SHEET_W - SN_COLS * SN_W) / 2 * 10
+    parts = []
+    for i, serial in enumerate(serials):
+        row, col = divmod(i, SN_COLS)
+        x, y = margin_x + col * SN_W * 10, row * SN_H * 10
+        parts.append(f'<text x="{x + SN_W * 5:.0f}" y="{y + SN_H * 5:.0f}" font-size="52" font-weight="bold" '
+                     f'font-family="Arial, sans-serif" text-anchor="middle" dominant-baseline="central">{_xml(serial)}</text>')
+    if cut_lines:
+        for col in range(SN_COLS + 1):
+            x = margin_x + col * SN_W * 10
+            parts.append(f'<line x1="{x:.0f}" y1="0" x2="{x:.0f}" y2="{SHEET_H * 10}" stroke="#bbb" stroke-width="2" stroke-dasharray="8,8"/>')
+        for row in range(1, SN_ROWS):
+            parts.append(f'<line x1="{margin_x:.0f}" y1="{row * SN_H * 10}" x2="{SHEET_W * 10 - margin_x:.0f}" '
+                         f'y2="{row * SN_H * 10}" stroke="#bbb" stroke-width="2" stroke-dasharray="8,8"/>')
+    return (f'<svg width="{SHEET_W}mm" height="{SHEET_H}mm" viewBox="0 0 {SHEET_W * 10} {SHEET_H * 10}" '
+            f'xmlns="http://www.w3.org/2000/svg">' + "".join(parts) + "</svg>")
+
+
+def _sheets(serials, cut_lines):
+    per_sheet = SN_COLS * SN_ROWS
+    return [_serial_sheet_svg(serials[i:i + per_sheet], cut_lines) for i in range(0, len(serials), per_sheet)]
+
+
+@ui_bp.route("/labels/serials")
+def serial_labels_page():
+    from db.models import DesignRelease, SerialLabelBatch
+    from services import serial_label_service as serials
+    from services.design_service import release_document_id
+    session = get_session()
+    try:
+        versions = [(r, release_document_id(r)) for r in session.query(DesignRelease).order_by(DesignRelease.id.desc())]
+        versions = [(r, doc) for r, doc in versions if doc and not r.board.project.archived]
+        release_id = request.args.get("release_id", type=int) or (versions[0][0].id if versions else None)
+        release = session.get(DesignRelease, release_id) if release_id else None
+        args = {"digits": request.args.get("digits", "8"), "count": request.args.get("count", "10"),
+                "cut": request.args.get("cut", "1")}
+        info, preview, error, batches = None, [], "", []
+        if release:
+            try:
+                info = serials.series(session, release)
+                preview = serials.preview(session, release, args["digits"], args["count"])
+            except ValueError as exc:
+                error = str(exc)
+            batches = session.query(SerialLabelBatch).filter_by(release_id=release.id).order_by(
+                SerialLabelBatch.id.desc()).all()
+        return render_template("serial_labels.html", versions=versions, release=release, info=info, args=args,
+                               error=error, sheets=_sheets(preview, args["cut"] == "1"), batches=batches,
+                               batch_serials=serials.batch_serials)
+    finally:
+        session.close()
+
+
+@ui_bp.route("/labels/serials/batches", methods=["POST"])
+def serial_batch_create():
+    """Store the next serials of a version; the browser then prints the batch."""
+    import secrets
+    from flask import session as browser_session
+    from services import serial_label_service as serials
+    expected = browser_session.get("engineering_csrf")
+    if not expected or not secrets.compare_digest(expected.encode(), request.form.get("csrf", "").encode()):
+        return jsonify({"error": "Form expired. Reload the page and try again."}), 400
+    session = get_session()
+    try:
+        batch = serials.create_batch(session, request.form.get("release_id", type=int),
+                                     request.form.get("digits"), request.form.get("count"))
+        session.commit()
+        cut = "1" if request.form.get("cut") == "1" else "0"
+        return jsonify({"id": batch.id, "print_url": f"/labels/serials/batches/{batch.id}/print?cut={cut}&autoprint=1"})
+    except ValueError as exc:
+        session.rollback()
+        return jsonify({"error": str(exc)}), 400
+    finally:
+        session.close()
+
+
+@ui_bp.route("/labels/serials/batches/<int:batch_id>/print")
+def serial_batch_print(batch_id):
+    from db.models import SerialLabelBatch
+    from services import serial_label_service as serials
+    session = get_session()
+    try:
+        batch = session.get(SerialLabelBatch, batch_id)
+        if not batch:
+            return Response("Batch not found", status=404, mimetype="text/plain")
+        sheets = _sheets(serials.batch_serials(batch), request.args.get("cut", "1") == "1")
+    finally:
+        session.close()
+    autoprint = '<script>window.onload = function () { window.print(); };</script>' if request.args.get("autoprint") == "1" else ""
+    html = ('<!doctype html><html><head><meta charset="utf-8"><title>Serial labels</title><style>'
+            f'@page {{ size: {SHEET_W}mm {SHEET_H}mm; margin: 0; }} html, body {{ margin: 0; }} '
+            f'svg {{ display: block; width: {SHEET_W}mm; height: {SHEET_H}mm; break-after: page; }} '
+            'svg:last-child { break-after: auto; }</style>' + autoprint + '</head><body>' + "".join(sheets) + '</body></html>')
+    return Response(html, mimetype="text/html")

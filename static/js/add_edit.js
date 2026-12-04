@@ -27,7 +27,7 @@
 
   ttSel.addEventListener("change", function () {
     var tt = ttSel.value;
-    ffSel.innerHTML = '<option value="">Select family…</option>';
+    ffSel.innerHTML = '<option value="">Select family...</option>';
     clearCCSS();
     var dom = domains.find(function (d) { return d.tt === tt; });
     if (dom) {
@@ -44,8 +44,8 @@
   ffSel.addEventListener("change", loadTemplate);
 
   function clearCCSS() {
-    if (ccSel) ccSel.innerHTML = '<option value="">Select class…</option>';
-    if (ssSel) ssSel.innerHTML = '<option value="">Select style…</option>';
+    if (ccSel) ccSel.innerHTML = '<option value="">Select class...</option>';
+    if (ssSel) ssSel.innerHTML = '<option value="">Select style...</option>';
   }
 
   function populateSelect(sel, data, defaultText) {
@@ -107,9 +107,9 @@
 
         // Populate CC dropdown
         if (data.guidelines && data.guidelines.cc) {
-          populateSelect(ccSel, data.guidelines.cc, "Select class…");
+          populateSelect(ccSel, data.guidelines.cc, "Select class...");
         } else {
-          populateSelect(ccSel, {}, "Select class…");
+          populateSelect(ccSel, {}, "Select class...");
         }
 
         // Populate SS dropdown - find the ss key (ss, ss_vendor, ss_vendor_families, etc.)
@@ -120,7 +120,7 @@
           });
           if (ssKey) ssData = data.guidelines[ssKey];
         }
-        populateSelect(ssSel, ssData, "Select style…");
+        populateSelect(ssSel, ssData, "Select style...");
 
         if (!data.fields) {
           container.innerHTML =
@@ -1010,7 +1010,7 @@
 })();
 
 /**
- * Combobox – dropdown with free-text input.
+ * Combobox - dropdown with free-text input.
  *
  * Each .combobox element has data-combobox="location" or "distributor".
  * Suggestions are loaded once from /api/v1/parts/suggestions and stored

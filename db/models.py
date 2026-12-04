@@ -605,3 +605,26 @@ class PartDocument(Base):
     stored_name = Column(String(100), nullable=False)
     size = Column(BigInteger, nullable=False)
     created_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class SerialLabelBatch(Base):
+    """
+    Printed serial number labels of a design version. Serials are
+    "SN" + design_code + counter; the next print continues after the last batch.
+    """
+    __tablename__ = "serial_label_batches"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    release_id = Column(Integer, ForeignKey("design_releases.id", ondelete="RESTRICT"), nullable=False, index=True)
+    design_code = Column(String(4), nullable=False, index=True)
+    digits = Column(Integer, nullable=False)
+    first_number = Column(Integer, nullable=False)
+    count = Column(Integer, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+
+    release = relationship("DesignRelease")
+
+    __table_args__ = (
+        CheckConstraint("digits IN (6, 8)", name="ck_serial_digits"),
+        CheckConstraint("first_number >= 1 AND count >= 1", name="ck_serial_range"),
+    )

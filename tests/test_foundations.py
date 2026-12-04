@@ -87,7 +87,7 @@ def test_fresh_schema_and_repeat_upgrade(tmp_path):
     ensure_schema(engine)
     with engine.connect() as connection:
         assert status(connection) == "current"
-        assert len(inspect(connection).get_table_names()) == 29
+        assert len(inspect(connection).get_table_names()) == 30
     assert upgrade(engine, tmp_path / "backups")["status"] == "current"
     assert not (tmp_path / "backups").exists()
     engine.dispose()
@@ -146,7 +146,7 @@ def test_populated_design_database_upgrades_with_serial_history(tmp_path):
             (id,unit_id,title,description,severity,status,resolution,created_at)
             VALUES (1,1,'Watchdog fault','Recorded before upgrade','minor','open','',CURRENT_TIMESTAMP)""")
     result = upgrade(engine, tmp_path / 'backups')
-    assert result['revision'] == '0011_part_documents'
+    assert result['revision'] == '0013_draft_artifacts'
     with engine.connect() as c:
         assert status(c) == 'current'
         assert c.exec_driver_sql('PRAGMA foreign_key_check').all() == []

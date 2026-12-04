@@ -24,6 +24,8 @@ def csrf_token():
 @ui_bp.app_context_processor
 def engineering_context():
     return {"engineering_csrf": csrf_token, "artifact_roles": designs.ARTIFACT_ROLES,
+            "upload_roles": designs.UPLOAD_ROLES, "append_roles": sorted(designs.SUPPORTING_ROLES),
+            "version_name": lambda r: designs.release_document_id(r) or f"{r.board.project.code}-{r.board.code} / {r.revision}",
             "event_kinds": sorted(designs.EVENT_KINDS), "decode_json": json.loads,
             "unit_statuses": designs.UNIT_STATUSES}
 
@@ -80,13 +82,39 @@ def paginate(query):
     return query.offset((page - 1) * 50).limit(50).all(), page, pages
 
 
+def uploads(allowed=None):
+    """Files from a multi-file form: files[i] with role_i (defaults to the filename guess)."""
+    result = []
+    files = request.files.getlist("files") or [request.files.get("file")]
+    for i, upload in enumerate(f for f in files if f and f.filename):
+        role = request.form.get(f"role_{i}") or request.form.get("role") or designs.guess_role(upload.filename)
+        if allowed is not None and role not in allowed:
+            raise ValueError("Published versions only accept factory files, test reports and notes")
+        description = request.form.get(f"desc_{i}", "").strip()
+        if len(description) > 500:
+            raise ValueError("A file description is limited to 500 characters")
+        result.append((upload.stream, upload.filename, role, description))
+    return result
+
+
+def save_uploads(db, release):
+    from services.build_service import archive_files
+    files = uploads(None if release.status == "draft" else designs.SUPPORTING_ROLES)
+    for warning in archive_files(db, release.id, files):
+        flash(warning, "danger")
+    if files:
+        flash(f"Archived {len(files)} file{'s' if len(files) != 1 else ''}.", "success")
+    return files
+
+
 @ui_bp.route("/designs", methods=["GET", "POST"])
 @engineering_route
 def designs_index(db):
     if request.method == "POST":
-        item = designs.create_project(db, request.form.get("document_id"), request.form.get("name"),
-            request.form.get("description", ""), request.form.get("repository_url", ""))
-        return redirect(f"/designs/{item.id}", 303)
+        release = designs.open_design(db, request.form.get("document_id"), request.form.get("name", ""),
+            request.form.get("repository_url", ""), request.form.get("notes", ""))
+        save_uploads(db, release)
+        return redirect(f"/designs/releases/{release.id}", 303)
     q = request.args.get("q", "").strip()
     query = db.query(DesignProject)
     if q:
@@ -94,7 +122,8 @@ def designs_index(db):
                                  DesignProject.code.icontains(q, autoescape=True),
                                  DesignProject.name.icontains(q, autoescape=True)))
     items, page, pages = paginate(query.order_by(DesignProject.code))
-    return render_template("designs.html", items=items, q=q, page=page, pages=pages)
+    return render_template("designs.html", items=items, q=q, page=page, pages=pages,
+                           role_rules=designs.ROLE_RULES, release_document_id=designs.release_document_id)
 
 
 @ui_bp.route("/designs/<int:project_id>", methods=["GET", "POST"])
@@ -122,7 +151,9 @@ def design_project(db, project_id):
         board = designs.create_board(db, project.id, request.form.get("code"), request.form.get("name"),
             request.form.get("description", ""), request.form.get("part_id", ""))
         return redirect(f"/designs/boards/{board.id}", 303)
-    return render_template("design_project.html", project=project)
+    from services.usage_service import for_project
+    return render_template("design_project.html", project=project, components=for_project(db, project.id),
+                           release_document_id=designs.release_document_id)
 
 
 @ui_bp.route("/designs/boards/<int:board_id>", methods=["GET", "POST"])
@@ -153,11 +184,17 @@ def design_release(db, release_id):
     if request.method == "POST":
         action = request.form.get("action")
         if action == "upload":
-            upload = request.files.get("file")
-            if not upload or not upload.filename:
+            if not save_uploads(db, release):
                 raise ValueError("Choose a file to archive")
-            designs.add_artifact(db, upload.stream, upload.filename, request.form.get("role"),
-                                  release_id=release.id, provenance=request.form.get("provenance", ""))
+        elif action == "artifact_role":
+            designs.set_artifact_role(db, release.id, integer("artifact_id"), request.form.get("role", ""))
+        elif action == "artifact_remove":
+            designs.remove_artifact(db, release.id, integer("artifact_id"))
+            flash("File removed.", "success")
+        elif action == "bom_reread":
+            from services.build_service import reread_bom
+            reread_bom(db, release.id)
+            flash("BOM read again; new matches were added.", "success")
         elif action == "publish":
             designs.publish_release(db, release.id, request.form.get("missing_reason", ""))
         elif action == "git_import":
@@ -195,8 +232,11 @@ def design_release(db, release_id):
         return redirect(request.path, 303)
     units = db.query(PhysicalUnit).filter_by(release_id=release.id).order_by(PhysicalUnit.serial_key).limit(50).all()
     issues = db.query(EngineeringIssue).filter_by(release_id=release.id, unit_id=None).order_by(EngineeringIssue.id.desc()).all()
-    missing = sorted(designs.RELEASE_REQUIRED_ROLES - {a.role for a in release.artifacts})
+    contents = designs.version_contents(release.artifacts)
+    missing = [role for role, sources in contents.items() if not sources]
     return render_template("design_release.html", release=release, units=units, issues=issues, missing=missing,
+                           document_id=designs.release_document_id(release), role_rules=designs.ROLE_RULES,
+                           contents=contents,
                            supporting_roles=designs.SUPPORTING_ROLES,
                            assembly=db.query(AssemblyDefinition).filter_by(release_id=release.id).first(),
                            builds=db.query(BuildBatch).filter_by(release_id=release.id).all())
@@ -217,6 +257,43 @@ def design_artifact(db, artifact_id):
     return response
 
 
+PREVIEW_TYPES = {".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
+
+
+@ui_bp.route("/designs/artifacts/<int:artifact_id>/entry")
+@engineering_route
+def design_artifact_entry(db, artifact_id):
+    """One file from inside an archived ZIP; PDFs and images open in the browser."""
+    import zipfile
+    from pathlib import PurePosixPath
+    from urllib.parse import quote
+    artifact = get_or_404(db, DesignArtifact, artifact_id)
+    name = request.args.get("name", "")
+    if not any(e["name"] == name and not e.get("directory") for e in json.loads(artifact.archive_manifest or "[]")):
+        abort(404)
+    path = designs.verify_artifact(artifact)
+    # Listed names use "/"; ZIPs made on Windows may store "\\".
+    with zipfile.ZipFile(path) as archive:
+        stored = next((i.filename for i in archive.infolist() if i.filename.replace("\\", "/") == name), None)
+    if stored is None:
+        abort(404)
+
+    def stream():
+        with zipfile.ZipFile(path) as archive, archive.open(stored) as entry:
+            while chunk := entry.read(1024 * 1024):
+                yield chunk
+
+    filename = PurePosixPath(name).name
+    media = PREVIEW_TYPES.get(PurePosixPath(filename).suffix.lower())
+    disposition = "inline" if media else "attachment"
+    ascii_name = filename.encode("ascii", "replace").decode().replace('"', "")
+    response = Response(stream(), mimetype=media or "application/octet-stream")
+    response.headers["Content-Disposition"] = f"{disposition}; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename)}"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Content-Security-Policy"] = "sandbox; default-src 'none'"
+    return response
+
+
 @ui_bp.route("/designs/releases/<int:release_id>/manifest")
 @engineering_route
 def release_manifest(db, release_id):
@@ -232,11 +309,13 @@ def release_manifest(db, release_id):
 @engineering_route
 def prototypes_index(db):
     if request.method == "POST":
-        unit = designs.register_unit(db, integer("board_id"), request.form.get("serial"),
-            release_id=integer("release_id", True), part_id=request.form.get("part_id", ""),
-            historical=request.form.get("registration", "historical") == "historical",
-            stage=request.form.get("stage", "prototype"), location=request.form.get("location", ""),
-            notes=request.form.get("notes", ""), generate_serial=request.form.get("generate_serial") == "yes")
+        release = db.get(DesignRelease, integer("release_id"))
+        if not release:
+            raise ValueError("Choose a design version")
+        # Board and registration type follow from the version: drafts can only hold existing boards.
+        unit = designs.register_unit(db, release.board_id, request.form.get("serial"), release_id=release.id,
+            historical=release.status == "draft", stage=request.form.get("stage", "prototype"),
+            location=request.form.get("location", ""), notes=request.form.get("notes", ""))
         return redirect(f"/prototypes/{unit.id}", 303)
     q = request.args.get("q", "").strip()
     query = db.query(PhysicalUnit)
@@ -253,19 +332,28 @@ def prototypes_index(db):
     if request.args.get("format") == "csv":
         output = io.StringIO(newline="")
         writer = csv.writer(output)
-        writer.writerow(["Serial", "Project", "Board", "Revision", "Stage", "Status", "Location", "Last recorded firmware"])
+        writer.writerow(["Serial", "Design version", "Stage", "Status", "Location", "Last recorded firmware"])
         def safe(value):
             value = str(value or "")
             return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
         for unit in query.yield_per(100):
-            writer.writerow([safe(v) for v in [unit.serial, unit.board.project.code if unit.board else unit.part_id,
-                unit.board.code if unit.board else "Product",
-                unit.release.revision if unit.release else "Unresolved", unit.stage, unit.status, unit.location, unit.firmware_version]])
+            version = (designs.release_document_id(unit.release) or unit.release.revision if unit.release
+                       else unit.board.project.code + " (no version)" if unit.board else unit.part_id)
+            writer.writerow([safe(v) for v in [unit.serial, version, unit.stage, unit.status, unit.location,
+                                               unit.firmware_version]])
         return Response(output.getvalue(), mimetype="text/csv", headers={"Content-Disposition": 'attachment; filename="serial-units.csv"'})
     units, page, pages = paginate(query)
-    boards = db.query(BoardDesign).join(DesignProject).filter(DesignProject.archived.is_(False), BoardDesign.archived.is_(False)).order_by(DesignProject.code, BoardDesign.code).all()
-    releases = db.query(DesignRelease).order_by(DesignRelease.id.desc()).all()
-    return render_template("prototypes.html", units=units, boards=boards, releases=releases, q=q, page=page, pages=pages)
+    releases = (db.query(DesignRelease).join(BoardDesign).join(DesignProject)
+                .filter(DesignProject.archived.is_(False)).order_by(DesignRelease.id.desc()).all())
+    from db.models import SerialLabelBatch
+    from services.serial_label_service import batch_serials
+    registered = {key for (key,) in db.query(PhysicalUnit.serial_key)}
+    printed = {}
+    for batch in db.query(SerialLabelBatch).order_by(SerialLabelBatch.id):
+        printed.setdefault(batch.release_id, []).extend(
+            serial for serial in batch_serials(batch) if serial.casefold() not in registered)
+    return render_template("prototypes.html", units=units, releases=releases, printed=printed,
+                           q=q, page=page, pages=pages)
 
 
 @ui_bp.route("/prototypes/<int:unit_id>", methods=["GET", "POST"])
@@ -288,10 +376,11 @@ def prototype_detail(db, unit_id):
             event = designs.record_event(db, unit.id, request.form.get("kind"), request.form.get("title"),
                 request.form.get("notes", ""), {k: v for k, v in details.items() if v},
                 event_at=request.form.get("event_at") or None, corrects_id=integer("corrects_id", True))
-            upload = request.files.get("file")
-            if upload and upload.filename:
-                designs.add_artifact(db, upload.stream, upload.filename, request.form.get("role", "test_report"),
-                                      event_id=event.id, provenance="Attached when recording event")
+            chosen = request.form.get("role", "auto")
+            for upload in request.files.getlist("files") or [request.files.get("file")]:
+                if upload and upload.filename:
+                    role = chosen if chosen != "auto" else designs.event_file_role(upload.filename, event.kind)
+                    designs.add_artifact(db, upload.stream, upload.filename, role, event_id=event.id)
         elif action == "issue":
             issue = designs.create_issue(db, request.form.get("title"), request.form.get("description", ""),
                 unit_id=unit.id, severity=request.form.get("severity", "normal"))

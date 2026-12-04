@@ -12,3 +12,10 @@ def pbom_document_id(value):
     project, board, _, revision = match.groups()
     normalized = f"DMT-HW-{project}-" + (f"{board}-" if board else "") + f"PBOM-{revision}"
     return normalized, project
+
+
+def document_id_parts(value):
+    """Return (normalized PBOM id, project code, board code or None, version such as V100)."""
+    normalized, project = pbom_document_id(value)
+    match = re.fullmatch(r"DMT-HW-[A-Z0-9]{4,6}-(?:(\d{2})-)?PBOM-(V\d{3})", normalized)
+    return normalized, project, match[1], match[2]

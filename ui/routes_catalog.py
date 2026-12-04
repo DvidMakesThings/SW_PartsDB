@@ -41,7 +41,7 @@ def library_catalog(db):
             except ValueError:
                 raise ValueError("Enter a schedule interval in minutes") from None
             if interval != 0 and not 15 <= interval <= 10080:
-                raise ValueError("Use 0 to disable scheduling, or 15–10080 minutes")
+                raise ValueError("Use 0 to disable scheduling, or 15-10080 minutes")
             mode = request.form.get("mode", "local")
             if mode not in {"local", "fetch"}:
                 raise ValueError("Choose local indexing or GitHub fetch")

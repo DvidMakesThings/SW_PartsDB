@@ -12,7 +12,7 @@ from services import backup_service, design_service
 def test_backup_restores_database_and_exact_archive_bytes(app,tmp_path,monkeypatch):
     import config
     import db.engine as database_engine
-    for key in ['BACKUPS_DIR','PART_IMAGES_DIR','DATASHEETS_DIR','KICAD_LIBS_DIR']:
+    for key in ['BACKUPS_DIR','PART_IMAGES_DIR','PART_DOCUMENTS_DIR','DATASHEETS_DIR','KICAD_LIBS_DIR']:
         monkeypatch.setattr(config,key,tmp_path/key)
     with get_session() as db:
         _,board,release=sample(db)

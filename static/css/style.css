@@ -18,6 +18,8 @@
   --mono: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
   --card: var(--surface);
   --hover: var(--surface2);
+  /* Native controls (file buttons, checkboxes, dropdowns) follow the theme. */
+  color-scheme: dark;
 }
 
 /* Light mode */
@@ -32,6 +34,7 @@
   --accent-hover: #3d56b2;
   --card: #ffffff;
   --hover: #f0f2f5;
+  color-scheme: light;
 }
 
 *,
@@ -469,9 +472,20 @@ body {
   font-weight: 500;
   text-decoration: none;
   border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text);
   cursor: pointer;
   transition: all .15s;
   font-family: var(--font);
+}
+
+.btn:hover {
+  background: var(--border);
+}
+
+.btn:disabled {
+  opacity: .5;
+  cursor: not-allowed;
 }
 
 .btn-primary {
@@ -501,6 +515,26 @@ body {
 
 .btn-danger:hover {
   background: #7f1d1d30;
+}
+
+input[type=file]::file-selector-button {
+  margin-right: .6rem;
+  padding: .35rem .75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface2);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+input[type=file]::file-selector-button:hover {
+  background: var(--border);
+}
+
+input[type=checkbox],
+input[type=radio] {
+  accent-color: var(--accent);
 }
 
 .btn-sm {
@@ -815,6 +849,8 @@ th.ds-header {
 .assoc-remove:hover:not(:disabled) { color: var(--red); }
 .assoc-empty, .assoc-hint { color: var(--text-dim); font-size: .8rem; }
 .assoc-form { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .9rem; }
+.core-subtitle { font-size: .8rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: .5px; font-weight: 600; margin-bottom: .4rem; }
+.assoc-form select { flex: 1 1 160px; min-width: 0; padding: .45rem .6rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 5px; font: inherit; font-size: .85rem; }
 .assoc-form input {
   flex: 1 1 160px; min-width: 0; padding: .45rem .6rem; background: var(--bg); color: var(--text);
   border: 1px solid var(--border); border-radius: 5px; font: inherit; font-size: .85rem;

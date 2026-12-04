@@ -3,7 +3,8 @@ import csv
 import io
 import json
 import re
-from sqlalchemy import select
+import zipfile
+from sqlalchemy import func, select
 from db.models import (AssemblyDefinition, BuildBatch, BuildPosting, DesignRelease, Part,
                        StockReservation, PhysicalUnit)
 from services import inventory_service as stock
@@ -30,12 +31,15 @@ def parse_bom(raw):
     reader = csv.DictReader(io.StringIO(text), dialect=dialect)
     if not reader.fieldnames:
         raise ValueError("CSV header is required")
+    # KiCad / JLCPCB exports call the value column "Comment" and add an "LCSC" column.
     aliases = {"reference":"refs", "references":"refs", "refs":"refs", "designator":"refs", "designators":"refs",
-               "quantity":"quantity", "qty":"quantity", "dmtuid":"part_id", "value":"value", "footprint":"footprint",
-               "mpn":"mpn", "manufacturer":"manufacturer", "mfr":"manufacturer", "dnp":"dnp", "source":"source"}
+               "quantity":"quantity", "qty":"quantity", "dmtuid":"part_id", "value":"value", "comment":"value",
+               "footprint":"footprint", "mpn":"mpn", "manufacturer":"manufacturer", "mfr":"manufacturer",
+               "lcsc":"lcsc", "lcsc part":"lcsc", "lcsc part #":"lcsc", "lcsc part number":"lcsc",
+               "jlcpcb part #":"lcsc", "dnp":"dnp", "source":"source"}
     mapped = {name: aliases.get(name.strip().casefold()) for name in reader.fieldnames}
     if "refs" not in mapped.values():
-        raise ValueError("BOM needs Reference/Refs/Designator, Quantity and DMTUID columns; see the example")
+        raise ValueError("BOM needs a Reference or Designator column; see the example")
     rows, seen = [], set()
     for line, original in enumerate(reader, 2):
         if line > 5002:
@@ -55,7 +59,8 @@ def parse_bom(raw):
         dnp = data.get("dnp", "").casefold()
         if dnp not in {"", "0", "no", "false", "1", "yes", "true", "dnp"}:
             raise ValueError(f"Line {line}: DNP must be yes/no")
-        source = data.get("source", "personal").casefold() or "personal"
+        # Assembled boards come from the factory unless the BOM says otherwise.
+        source = data.get("source", "external").casefold() or "external"
         if source not in {"personal", "external"}:
             raise ValueError(f"Line {line}: Source must be personal or external")
         rows.append({**data, "refs": refs, "quantity": qty, "part_id": data.get("part_id", "").upper(),
@@ -70,30 +75,119 @@ def bom_errors(db, lines):
             if not line["dnp"] and (not line.get("part_id") or not db.get(Part, line["part_id"]))]
 
 
-def import_bom(db, release_id, raw, filename):
-    stock.lock_inventory(db)
-    release = db.get(DesignRelease, release_id, populate_existing=True)
-    if not release or release.status != "draft":
-        raise ValueError("Import or edit the BOM on a draft release; published assembly definitions are frozen")
-    lines = parse_bom(raw)
+def _unique(db, column, value):
+    value = (value or "").strip()
+    if not value:
+        return None
+    ids = db.scalars(select(Part.dmtuid).where(func.lower(column) == value.lower()).limit(2)).all()
+    return ids[0] if len(ids) == 1 else None
+
+
+def resolve_part(db, text):
+    """DMTUID, or a unique MPN / LCSC number, to a DMTUID."""
+    text = (text or "").strip()
+    if not text:
+        return ""
+    if db.get(Part, text.upper()):
+        return text.upper()
+    uid = _unique(db, Part.mpn, text) or _unique(db, Part.kicad_libref, text)
+    if not uid:
+        raise ValueError(f"No single part matches '{text}'; enter its DMTUID")
+    return uid
+
+
+def _match_lines(db, lines):
     from services.library_catalog import Matcher, normalize_properties
     from types import SimpleNamespace
-    matcher = Matcher(db)
+    matcher = None
     for line in lines:
-        if not line.get("part_id") and not line["dnp"]:
+        if line.get("part_id") or line["dnp"]:
+            continue
+        uid = (_unique(db, Part.kicad_libref, line.get("lcsc")) or _unique(db, Part.mpn, line.get("mpn"))
+               or _unique(db, Part.mpn, line.get("value")))
+        if not uid:
+            matcher = matcher or Matcher(db)
             candidate = SimpleNamespace(normalized_json=json.dumps(normalize_properties(line)),
                 reviewed_identity_json="{}", part_id=None, missing=False, decision="unresolved",
                 reviewed_hash="", content_hash="", seen_commit="", source=SimpleNamespace(indexed_commit=""))
             match = matcher.evaluate(candidate)
-            if match["state"] == "match":
-                line["part_id"] = match["part_id"]
-    artifact = designs.add_artifact(db, io.BytesIO(raw), filename, "bom", release_id=release_id,
-                                  provenance="Original assembly BOM CSV")
+            uid = match["part_id"] if match["state"] == "match" else None
+        if uid:
+            line["part_id"] = uid
+
+
+def _draft_definition(db, release_id):
+    release = db.get(DesignRelease, release_id, populate_existing=True)
+    if not release or release.status != "draft":
+        raise ValueError("Import or edit the BOM on a draft release; published assembly definitions are frozen")
+    return db.scalar(select(AssemblyDefinition).where(AssemblyDefinition.release_id == release_id))
+
+
+def _define_bom(db, release_id, artifact, lines):
     definition = db.scalar(select(AssemblyDefinition).where(AssemblyDefinition.release_id == release_id))
     if not definition:
         definition = AssemblyDefinition(release_id=release_id)
         db.add(definition)
     definition.source_artifact_id, definition.lines_json = artifact.id, json.dumps(lines)
+    db.flush()
+    return definition
+
+
+def bom_source(artifact):
+    """(name, bytes) of the BOM CSV in an archived file: the file itself, or the best match inside a ZIP."""
+    path = designs.verify_artifact(artifact)
+    if not artifact.filename.lower().endswith(".zip"):
+        return artifact.filename, path.read_bytes()
+    names = [e["name"] for e in json.loads(artifact.archive_manifest or "[]")
+             if designs.zip_entry_role(e["name"]) == "bom" and e["name"].lower().endswith((".csv", ".tsv"))]
+    if not names:
+        return None, None
+    name = sorted(names, key=designs.source_rank)[0]
+    with zipfile.ZipFile(path) as archive:
+        return name, archive.read(name)
+
+
+def import_bom(db, release_id, raw, filename, description=""):
+    stock.lock_inventory(db)
+    _draft_definition(db, release_id)
+    lines = parse_bom(raw)
+    _match_lines(db, lines)
+    artifact = designs.add_artifact(db, io.BytesIO(raw), filename, "bom", release_id=release_id,
+                                  provenance=description)
+    return _define_bom(db, release_id, artifact, lines)
+
+
+def import_bom_from_zip(db, release_id, artifact):
+    """Read the BOM inside an archived project ZIP; returns the entry name, or None without a BOM."""
+    stock.lock_inventory(db)
+    _draft_definition(db, release_id)
+    name, raw = bom_source(artifact)
+    if raw is None:
+        return None
+    lines = parse_bom(raw)
+    _match_lines(db, lines)
+    _define_bom(db, release_id, artifact, lines)
+    return name
+
+
+def reread_bom(db, release_id):
+    """Parse the archived BOM again (e.g. after adding LCSC numbers to parts); manual mappings are kept."""
+    stock.lock_inventory(db)
+    definition = _draft_definition(db, release_id)
+    if not definition:
+        raise ValueError("No assembly BOM has been imported yet")
+    from db.models import DesignArtifact
+    _, raw = bom_source(db.get(DesignArtifact, definition.source_artifact_id))
+    if raw is None:
+        raise ValueError("The archived file no longer contains a BOM CSV")
+    lines = parse_bom(raw)
+    previous = {tuple(l["refs"]): l for l in json.loads(definition.lines_json)}
+    for line in lines:
+        old = previous.get(tuple(line["refs"]))
+        if old:
+            line.update(part_id=old.get("part_id") or line["part_id"], dnp=old["dnp"], source=old["source"])
+    _match_lines(db, lines)
+    definition.lines_json = json.dumps(lines)
     db.flush()
     return definition
 
@@ -105,13 +199,14 @@ def map_bom(db, release_id, mappings):
         raise ValueError("Only draft BOM mappings can be edited")
     lines = json.loads(definition.lines_json)
     for i, line in enumerate(lines):
-        line["part_id"] = mappings.get(f"part_{i}", "").strip().upper()
-        line["source"] = mappings.get(f"source_{i}", "personal")
+        line["source"] = mappings.get(f"source_{i}", "external")
         line["dnp"] = mappings.get(f"dnp_{i}") == "yes"
         if line["source"] not in {"personal", "external"}:
             raise ValueError("Choose personal stock or external/factory supply")
-        if line["part_id"] and not db.get(Part, line["part_id"]):
-            raise ValueError("Unknown DMTUID: " + line["part_id"])
+        try:
+            line["part_id"] = resolve_part(db, mappings.get(f"part_{i}", ""))
+        except ValueError as error:
+            raise ValueError(", ".join(line["refs"]) + ": " + str(error)) from None
     definition.lines_json = json.dumps(lines)
     db.flush()
     return definition
@@ -271,3 +366,28 @@ def return_material(db, build_id, movement_id, quantity, reason, key):
     db.add(posting)
     db.flush()
     return posting
+
+
+def archive_files(db, release_id, uploads):
+    """Archive (stream, filename, role, description) uploads. The first BOM CSV of a version without an
+    assembly BOM is also read as its assembly BOM. Returns warnings for the user."""
+    warnings = []
+    for stream, filename, role, description in uploads:
+        has_bom = db.scalar(select(AssemblyDefinition.id).where(AssemblyDefinition.release_id == release_id))
+        if role == "bom" and not has_bom and filename.lower().endswith((".csv", ".tsv")):
+            raw = stream.read()
+            try:
+                with db.begin_nested():
+                    import_bom(db, release_id, raw, filename, description)
+                continue
+            except ValueError as error:
+                warnings.append(f"{filename} was archived, but could not be read as the assembly BOM: {error}")
+            stream = io.BytesIO(raw)
+        artifact = designs.add_artifact(db, stream, filename, role, release_id=release_id, provenance=description)
+        if not has_bom and filename.lower().endswith(".zip"):
+            try:
+                with db.begin_nested():
+                    import_bom_from_zip(db, release_id, artifact)
+            except ValueError as error:
+                warnings.append(f"The BOM inside {filename} could not be read: {error}")
+    return warnings

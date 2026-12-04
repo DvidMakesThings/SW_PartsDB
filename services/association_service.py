@@ -55,7 +55,7 @@ def _resolve(session: Session, target: str) -> tuple[Part | None, str]:
     if matches:
         raise ValueError(f"Several parts have MPN {target}; enter the DMTUID instead.")
     raise ValueError(f"No part with DMTUID or MPN '{target}'. "
-                     "Enter an existing DMTUID/MPN or a distributor URL (https://…).")
+                     "Enter an existing DMTUID/MPN or a distributor URL (https://...).")
 
 
 def add(session: Session, dmtuid: str, target: str, note: str = "") -> PartAssociation:

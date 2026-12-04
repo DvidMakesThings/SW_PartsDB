@@ -3,8 +3,11 @@
 
 {% block content %}
 <div class="page-header">
-    <h1>Label Printing</h1>
-    <span class="subtitle">Click a part to generate label</span>
+    <div>
+        <h1>Label Printing</h1>
+        <span class="subtitle">Click a part to generate label</span>
+    </div>
+    <a href="/labels/serials" class="btn btn-secondary">Serial number labels</a>
 </div>
 
 <!-- Controls Bar -->
@@ -139,8 +142,8 @@
         style="display: flex; justify-content: space-between; align-items: center; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border);">
         <span id="pageInfo">-</span>
         <div style="display: flex; gap: 0.5rem; align-items: center;">
-            <button class="btn" onclick="prevPage()" id="prevBtn" disabled>← Prev</button>
-            <button class="btn" onclick="nextPage()" id="nextBtn" disabled>Next →</button>
+            <button class="btn" onclick="prevPage()" id="prevBtn" disabled>Prev</button>
+            <button class="btn" onclick="nextPage()" id="nextBtn" disabled>Next</button>
         </div>
     </div>
 </div>
@@ -150,7 +153,7 @@
     <div class="modal-content">
         <div class="modal-header">
             <h2 id="modalTitle">Label Preview</h2>
-            <button class="modal-close" onclick="closeModal()">×</button>
+            <button class="modal-close" onclick="closeModal()">x</button>
         </div>
         <div class="modal-body">
             <div id="modalPartInfo" style="margin-bottom: 1rem; font-size: 0.9rem; color: var(--text-dim);"></div>
@@ -794,7 +797,7 @@
         const part = parts.find(p => p.dmtuid === dmtuid);
         document.getElementById('modalTitle').textContent = dmtuid;
         document.getElementById('modalPartInfo').textContent = part ?
-            `${part.mpn || ''} · ${part.manufacturer || ''} · ${part.value || ''}` : '';
+            `${part.mpn || ''} | ${part.manufacturer || ''} | ${part.value || ''}` : '';
 
         // Sync size selector
         document.getElementById('modalSize').value = document.getElementById('labelSize').value;

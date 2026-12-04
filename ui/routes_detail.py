@@ -10,9 +10,9 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 
 from ui import ui_bp
 from db import get_session
-from db.models import Part, PartDocument, PartImage, BoardDesign, PhysicalUnit, LibraryEntry, AssemblyDefinition
+from db.models import Part, PartDocument, PartImage, BoardDesign, DesignProject, PhysicalUnit, LibraryEntry, AssemblyDefinition
 from services.parts_service import PartsService
-from services import association_service, document_service
+from services import association_service, document_service, usage_service
 from services.inventory_service import summary as inventory_summary
 from services.design_service import serial_enabled
 from services.supply_chain_service import get_pricing
@@ -70,6 +70,8 @@ def part_detail(dmtuid: str):
             inventory=inventory_summary(session, part.dmtuid),
             associations=association_service.for_part(session, part.dmtuid),
             documents=document_service.for_part(session, part.dmtuid),
+            usages=usage_service.for_part(session, part.dmtuid),
+            usage_projects=session.query(DesignProject).filter_by(archived=False).order_by(DesignProject.name).all(),
             document_types=document_service.DOC_TYPES,
             used_assemblies=[a for a in session.query(AssemblyDefinition).all()
                              if any(line.get("part_id") == part.dmtuid for line in json.loads(a.lines_json))],
@@ -158,3 +160,20 @@ def part_document(dmtuid: str, document_id: int):
         return response
     finally:
         session.close()
+
+
+@ui_bp.route("/part/<dmtuid>/usage", methods=["POST"])
+def part_usage_add(dmtuid: str):
+    def change(session, created, obsolete):
+        usage_service.record(session, dmtuid, request.form.get("amount"), request.form.get("project_id"),
+                             request.form.get("_key", ""))
+        return "Use recorded; stock updated."
+    return _change_part(dmtuid, change)
+
+
+@ui_bp.route("/part/<dmtuid>/usage/<int:movement_id>/undo", methods=["POST"])
+def part_usage_undo(dmtuid: str, movement_id: int):
+    def change(session, created, obsolete):
+        usage_service.undo(session, dmtuid, movement_id, request.form.get("_key", ""))
+        return "Use undone; stock returned."
+    return _change_part(dmtuid, change)

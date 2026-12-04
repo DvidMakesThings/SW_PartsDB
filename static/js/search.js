@@ -5,11 +5,11 @@
  *  - Typing fires debounced AJAX search (120 ms)
  *  - Arrow keys navigate dropdown
  *  - Enter:
- *      1. If an item is highlighted → open it
- *      2. If exactly one result → open it
- *      3. If exact DMTUID match → open it
- *      4. If results exist → open top result
- *      5. Else → submit the search form
+ *      1. If an item is highlighted -> open it
+ *      2. If exactly one result -> open it
+ *      3. If exact DMTUID match -> open it
+ *      4. If results exist -> open top result
+ *      5. Else -> submit the search form
  *  - Escape closes dropdown
  */
 (function () {

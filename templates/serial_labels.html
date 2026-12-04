@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}Serial Number Labels - DMTDB{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Serial Number Labels</h1>
+    <span class="subtitle">76 x 50 mm label | 2 x 5 labels of 36 x 10 mm</span>
+  </div>
+  <a href="/labels" class="btn btn-secondary">Part labels</a>
+</div>
+
+<div class="detail-card">
+  {% if not versions %}
+  <p class="serial-info">No design versions yet. Add one on the <a href="/designs">Designs</a> page first.</p>
+  {% else %}
+  <input type="hidden" id="serialCsrf" value="{{ engineering_csrf() }}">
+  <form method="get" class="serial-form" id="serialForm">
+    <label>Design version<select name="release_id" onchange="this.form.submit()">
+      {% for r, doc in versions %}<option value="{{ r.id }}" {% if release and r.id == release.id %}selected{% endif %}>{{ doc }} | {{ r.board.project.name }}</option>{% endfor %}
+    </select></label>
+    <label>Digits<select name="digits" {% if info and info.digits %}disabled{% endif %}>
+      {% for d in ('6', '8') %}<option value="{{ d }}" {% if (info and info.digits|string == d) or (not (info and info.digits) and args.digits == d) %}selected{% endif %}>{{ d }}</option>{% endfor %}
+    </select></label>
+    {% if info and info.digits %}<input type="hidden" name="digits" value="{{ info.digits }}">{% endif %}
+    <label>Count<input name="count" type="number" min="1" max="1000" value="{{ args.count }}"></label>
+    <label class="serial-check"><input type="checkbox" name="cut" value="1" {% if args.cut == '1' %}checked{% endif %}> Cut lines</label>
+    <input type="hidden" name="cut" value="0">
+    <button type="submit" class="btn btn-secondary">Preview</button>
+    <button type="button" class="btn btn-primary" id="printBtn" onclick="printSerials()" {% if error or not sheets %}disabled{% endif %}>🏷 Print</button>
+  </form>
+  {% if info %}<p class="serial-info">Design code {{ info.design_code }}{% if info.collision %} (the code from this DOCUMENT_ID was already used by another design, so the next free one was chosen){% endif %}
+    {% if info.digits %} | this project uses {{ info.digits }} digits{% endif %} | next number {{ info.next_number }}</p>{% endif %}
+  {% if error %}<p class="serial-error">{{ error }}</p>{% endif %}
+  {% endif %}
+</div>
+
+{% if sheets %}
+<div class="serial-sheets">
+  {% for svg in sheets %}<div class="serial-sheet">{{ svg|safe }}</div>{% endfor %}
+</div>
+{% endif %}
+
+{% if batches %}
+<div class="detail-card serial-history">
+  <h2>Printed</h2>
+  <table class="assoc-table">
+    <thead><tr><th>Serials</th><th>Count</th><th>Printed</th><th></th></tr></thead>
+    <tbody>
+      {% for b in batches %}{% set s = batch_serials(b) %}
+      <tr><td>{{ s[0] }} - {{ s[-1] }}</td><td>{{ b.count }}</td><td>{{ b.created_at.strftime('%Y-%m-%d %H:%M') }} UTC</td>
+        <td class="assoc-actions"><button type="button" class="btn btn-secondary btn-sm" onclick="reprint({{ b.id }})">Reprint</button></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<style>
+  .serial-form { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-end; }
+  .serial-form label { display: flex; flex-direction: column; gap: .3rem; font-size: .85rem; color: var(--text-dim); }
+  .serial-form input, .serial-form select {
+    padding: .45rem .6rem; background: var(--bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 5px; font: inherit; width: 9rem;
+  }
+  .serial-form select[name=release_id] { width: 22rem; max-width: 100%; }
+  .serial-form .serial-check { flex-direction: row; align-items: center; padding-bottom: .5rem; }
+  .serial-form .serial-check input { width: auto; }
+  .serial-error { color: var(--red); margin-top: .75rem; }
+  .serial-info { color: var(--text-dim); margin-top: .75rem; font-size: .85rem; }
+  .serial-sheets { display: flex; flex-wrap: wrap; gap: 1rem; margin: 1rem 0; }
+  .serial-sheet { background: #fff; border-radius: 4px; padding: 4px; }
+  .serial-sheet svg { display: block; width: 76mm; height: 50mm; }
+  .serial-history { margin-top: 1rem; }
+</style>
+<script>
+  function cutLines() {
+    return document.querySelector('#serialForm input[type=checkbox][name=cut]').checked ? '1' : '0';
+  }
+
+  function printSerials() {
+    // Open the window during the click so it is not blocked, then store the batch and load it.
+    var w = window.open('', '_blank', 'width=600,height=400');
+    var form = document.getElementById('serialForm');
+    var data = new FormData();
+    data.append('csrf', document.getElementById('serialCsrf').value);
+    ['release_id', 'digits', 'count'].forEach(function (name) { data.append(name, form.elements[name].value); });
+    data.append('cut', cutLines());
+    fetch('/labels/serials/batches', { method: 'POST', body: data })
+      .then(function (r) { return r.json().then(function (body) { return { ok: r.ok, body: body }; }); })
+      .then(function (res) {
+        if (!res.ok) { w.close(); alert(res.body.error); return; }
+        w.location = res.body.print_url;
+        window.location.reload();
+      })
+      .catch(function (err) { w.close(); alert('Printing failed: ' + err); });
+  }
+
+  function reprint(id) {
+    window.open('/labels/serials/batches/' + id + '/print?autoprint=1&cut=' + cutLines(), '_blank', 'width=600,height=400');
+  }
+</script>
+{% endblock %}

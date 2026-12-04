@@ -40,7 +40,7 @@ def create_app() -> Flask:
                        "ui.inventory_migration_preview", "api.list_parts", "api.get_part",
                        "ui.ui_search", "ui.ui_template_fields", "ui.ui_facets",
                        "ui.designs_index", "ui.design_project", "ui.design_board", "ui.design_release",
-                       "ui.design_artifact", "ui.release_manifest", "ui.prototypes_index",
+                       "ui.design_artifact", "ui.design_artifact_entry", "ui.release_manifest", "ui.prototypes_index",
                        "ui.prototype_detail", "ui.prototype_history",
                        "ui.product_serials", "ui.serial_settings",
                        "ui.library_catalog", "ui.library_entry",

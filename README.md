@@ -124,6 +124,7 @@ Click any part row to view its complete details.
 | **Core Info** | Manufacturer, description, RoHS status (Yes/No), location, datasheet link |
 | **Classification** | Domain, Family, Class, Style badges with human-readable names |
 | **Template Fields** | All EAV fields specific to this component type (e.g., Capacitance, Voltage - Rated, Tolerance for capacitors) |
+| **Used in** | Inside Core Information: record a used amount, optionally for a design project. Saving takes the amount out of stock (as a stock consumption) and lists the part under "Components used" on the project page; × undoes it and returns the amount. Uses from builds are listed too. |
 | **Documentation** | Uploaded files with a document type, e.g. NDA datasheets or design archives. Any file type is accepted; PDFs open in a new browser tab, other files download. Files are stored in `instance/part_documents` (gitignored, configurable as `part_documents`) and included in backup bundles. Anyone who can open the web interface can download them. |
 | **Associated Products** | Mating connectors, accessories or alternatives, shown beside the technical parameters. Add an existing part by DMTUID or exact MPN (suggestions appear while typing) or paste a distributor URL, with an optional note. A link to another DMT part is a crosslink: it appears on both parts, and removing it from either page removes it for both. |
 | **KiCad Links** | Symbol, footprint, and 3D model references |
@@ -220,6 +221,8 @@ Access at `/labels` to:
 3. **Choose Size** – Select from the 4 available label sizes
 4. **Preview** – Click a part to see a live label preview
 5. **Print** – Print via browser, download as SVG, or print directly to a Niimbot printer
+
+**Serial number labels** (`/labels/serials`): choose a design version and how many labels to print. A 76 × 50 mm label holds 10 labels of 36 × 10 mm (2 columns × 5 rows). Serials are `SN` + a 4-digit design code (from the version's PBOM DOCUMENT_ID) + a counter: 2 digits in the 6-digit format, 4 digits in the 8-digit format. A project keeps the format chosen at its first print. Every print is saved, so the next print continues the numbering; earlier batches can be reprinted.
 
 ### Advanced Filtering
 

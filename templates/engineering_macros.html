@@ -13,26 +13,34 @@
 {% if page < pages %}<a href="{{ request.path }}?{{ dict(request.args, page=page+1)|urlencode }}">Next</a>{% endif %}</nav>{% endif %}
 {% endmacro %}
 {% macro unit_table(units) %}
-<div class="eng-table"><table><thead><tr><th>Serial number</th><th>Board / revision</th><th>Stage / status</th><th>Last recorded firmware</th><th>Location</th></tr></thead><tbody>
+<div class="eng-table"><table><thead><tr><th>Serial number</th><th>Design version</th><th>Stage / status</th><th>Last recorded firmware</th><th>Location</th></tr></thead><tbody>
 {% for u in units %}<tr><td><a href="/prototypes/{{ u.id }}">{{ u.serial }}</a></td>
-<td>{% if u.board %}<a href="/designs/boards/{{ u.board_id }}">{{ u.board.project.code }}-{{ u.board.code }}</a> /
-{% if u.release %}<a href="/designs/releases/{{ u.release_id }}">{{ u.release.revision }}</a>{% else %}<strong class="eng-warning">Unresolved revision</strong>{% endif %}
+<td>{% if u.release %}<a href="/designs/releases/{{ u.release_id }}">{{ version_name(u.release) }}</a>
+{% elif u.board %}<a href="/designs/{{ u.board.project_id }}">{{ u.board.project.name }}</a> | <strong class="eng-warning">No version recorded</strong>
 {% elif u.part_id %}<a href="/part/{{ u.part_id }}">{{ u.part.mpn or u.part.value or u.part_id }}</a>{% endif %}</td>
-<td>{{ u.stage }} / <strong>{{ 'WASTE' if u.status=='waste' else u.status }}</strong>{% if u.archived %} · Archived{% endif %}</td><td>{{ u.firmware_version or 'Not recorded' }}</td><td>{{ u.location or 'Not recorded' }}</td></tr>
+<td>{{ u.stage }} / <strong>{{ 'WASTE' if u.status=='waste' else u.status }}</strong>{% if u.archived %} | Archived{% endif %}</td><td>{{ u.firmware_version or 'Not recorded' }}</td><td>{{ u.location or 'Not recorded' }}</td></tr>
 {% else %}<tr><td colspan="5">No physical units registered yet.</td></tr>{% endfor %}</tbody></table></div>
 {% endmacro %}
-{% macro artifacts(files) %}
+{% macro thumbnail(a) %}<a href="/designs/artifacts/{{ a.id }}/download?preview=1" target="_blank" rel="noopener" class="eng-thumb" title="{{ a.filename }}"><img src="/designs/artifacts/{{ a.id }}/download?preview=1" alt="{{ a.filename }}" loading="lazy"></a>{% endmacro %}
+{% macro artifacts(files, editable=false, empty='<p class="eng-muted">No files archived yet.</p>') %}
 {% for a in files %}<article class="eng-file">
-<div class="eng-actions"><a href="/designs/artifacts/{{ a.id }}/download">{{ a.filename }}</a><span>{{ artifact_roles.get(a.role, a.role) }} · {{ a.size }} bytes</span>
-{% if a.media_type in ['application/pdf', 'image/png', 'image/jpeg'] %}<a href="/designs/artifacts/{{ a.id }}/download?preview=1" target="_blank" rel="noopener">Preview</a>{% endif %}</div>
-<p class="eng-muted">Archived {{ a.created_at }} UTC{% if a.provenance %} · {{ a.provenance }}{% endif %}</p>
+<div class="eng-actions"><a href="/designs/artifacts/{{ a.id }}/download">{{ a.filename }}</a>
+{% if editable %}<form method="post" class="eng-inline">{{ token() }}<input type="hidden" name="action" value="artifact_role"><input type="hidden" name="artifact_id" value="{{ a.id }}">
+<select name="role" aria-label="Role of {{ a.filename }}" onchange="this.form.submit()">
+{% if a.role not in upload_roles %}<option value="{{ a.role }}" selected>{{ artifact_roles.get(a.role, a.role) }}</option>{% endif %}
+{% for key in upload_roles %}<option value="{{ key }}" {% if key == a.role %}selected{% endif %}>{{ artifact_roles[key] }}</option>{% endfor %}</select></form>
+<span>{{ a.size }} bytes</span>{% else %}<span>{{ artifact_roles.get(a.role, a.role) }} | {{ a.size }} bytes</span>{% endif %}
+{% if a.media_type == 'application/pdf' %}<a href="/designs/artifacts/{{ a.id }}/download?preview=1" target="_blank" rel="noopener">Preview</a>{% endif %}
+{% if editable %}<form method="post" class="eng-inline" onsubmit='return confirm({{ ("Remove " ~ a.filename ~ " from this draft?")|tojson }});'>{{ token() }}<input type="hidden" name="action" value="artifact_remove"><input type="hidden" name="artifact_id" value="{{ a.id }}"><button type="submit" class="btn btn-secondary">Remove</button></form>{% endif %}</div>
+{% if a.media_type in ['image/png', 'image/jpeg'] %}<div class="eng-gallery">{{ thumbnail(a) }}</div>{% endif %}
+{% if a.provenance %}<p class="eng-text">{{ a.provenance }}</p>{% endif %}<p class="eng-muted">Archived {{ a.created_at }} UTC</p>
 <details><summary>Checksum{% if a.archive_manifest != '[]' %} and ZIP contents{% endif %}</summary><code class="eng-hash">SHA-256 {{ a.sha256 }}</code>
-{% if a.archive_manifest != '[]' %}<ul>{% for f in decode_json(a.archive_manifest) %}<li><code>{{ f.name }}</code> — {{ f.size }} bytes</li>{% endfor %}</ul>{% endif %}</details>
-</article>{% else %}<p class="eng-muted">No files archived yet.</p>{% endfor %}
+{% if a.archive_manifest != '[]' %}<ul>{% for f in decode_json(a.archive_manifest) %}<li>{% if f.directory %}<code>{{ f.name }}</code>{% else %}<code>{{ file_link(a, f.name) }}</code> - {{ f.size }} bytes{% endif %}</li>{% endfor %}</ul>{% endif %}</details>
+</article>{% else %}{{ empty|safe }}{% endfor %}
 {% endmacro %}
 {% macro issues(items, scope) %}
 <h2>{{ scope }} issues</h2>
-{% for i in items %}<article class="eng-file"><h3>#{{ i.id }} {{ i.title }} <span class="eng-muted">{{ i.severity }} · {{ i.status }}</span></h3>
+{% for i in items %}<article class="eng-file"><h3>#{{ i.id }} {{ i.title }} <span class="eng-muted">{{ i.severity }} | {{ i.status }}</span></h3>
 <p class="eng-text">{{ i.description }}</p><p class="eng-muted">Reported {{ i.created_at }} UTC</p>
 {% if i.status == 'resolved' %}<p class="eng-text">Resolution: {{ i.resolution }}</p><p class="eng-muted">Resolved {{ i.resolved_at }} UTC</p>
 {% else %}<details><summary>Resolve this issue</summary><form method="post" class="eng-form">{{ token() }}<input type="hidden" name="action" value="resolve"><input type="hidden" name="issue_id" value="{{ i.id }}">{{ area('resolution', 'Resolution / evidence', required=true) }}{{ submit('Record resolution') }}</form></details>{% endif %}</article>
@@ -40,4 +48,15 @@
 <details class="eng-panel"><summary>Report a {{ scope|lower }} issue</summary><form method="post" class="eng-form">{{ token() }}<input type="hidden" name="action" value="issue">
 {{ field('title', 'Issue title', required=true) }}<label>Severity<select name="severity">{% for s in ['low','normal','high','critical'] %}<option {% if s=='normal' %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
 {{ area('description', 'Description / reproduction steps', required=true) }}{{ submit('Report issue') }}</form></details>
+{% endmacro %}
+{% macro multi_upload(rules, roles, required=true) %}
+{% set options = [] %}{% for key in roles %}{% set _ = options.append([key, artifact_roles[key]]) %}{% endfor %}
+<label class="eng-wide">Files<input type="file" name="files" multiple {% if required %}required{% endif %} class="multi-upload-input"
+  data-roles='{{ options|tojson }}' data-rules='{{ rules|tojson }}'></label>
+<div class="multi-upload-list eng-wide"></div>
+{% endmacro %}
+{% macro file_link(artifact, entry=None, label=None) %}
+{%- set previewable = (entry or artifact.filename).lower().endswith(('.pdf', '.png', '.jpg', '.jpeg')) -%}
+{%- if entry -%}<a href="/designs/artifacts/{{ artifact.id }}/entry?name={{ entry|urlencode }}"{% if previewable %} target="_blank" rel="noopener"{% endif %}>{{ label or entry }}</a>
+{%- else -%}<a href="/designs/artifacts/{{ artifact.id }}/download{% if previewable %}?preview=1{% endif %}"{% if previewable %} target="_blank" rel="noopener"{% endif %}>{{ label or artifact.filename }}</a>{%- endif -%}
 {% endmacro %}

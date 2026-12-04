@@ -30,7 +30,7 @@
   <div class="search-box">
     <div class="search-wrapper" id="searchWrapper">
       <input type="text" name="q" id="searchInput" value="{{ q }}"
-        placeholder="Search DMTUID, MPN, value, manufacturer, description…" autocomplete="off">
+        placeholder="Search DMTUID, MPN, value, manufacturer, description..." autocomplete="off">
       <div class="search-dropdown" id="searchDropdown"></div>
     </div>
     <select name="tt" id="ttSelect">
@@ -224,8 +224,7 @@
   <div style="display: flex; align-items: center; gap: 0.5rem;">
     {% if page > 1 %}
     <a
-      href="?availability={{ availability }}&q={{ q|urlencode }}&tt={{ tt }}&ff={{ ff }}&cc={{ cc|default('') }}&ss={{ ss|default('') }}&props={{ props|default('') }}&sort={{ sort_by }}&order={{ sort_order }}&per_page={{ per_page }}&page={{ page - 1 }}">←
-      Prev</a>
+      href="?availability={{ availability }}&q={{ q|urlencode }}&tt={{ tt }}&ff={{ ff }}&cc={{ cc|default('') }}&ss={{ ss|default('') }}&props={{ props|default('') }}&sort={{ sort_by }}&order={{ sort_order }}&per_page={{ per_page }}&page={{ page - 1 }}">Prev</a>
     {% endif %}
     {% if total_pages > 1 %}
     {% for p in range(1, total_pages + 1) %}
@@ -235,13 +234,13 @@
         href="?availability={{ availability }}&q={{ q|urlencode }}&tt={{ tt }}&ff={{ ff }}&cc={{ cc|default('') }}&ss={{ ss|default('') }}&props={{ props|default('') }}&sort={{ sort_by }}&order={{ sort_order }}&per_page={{ per_page }}&page={{ p }}">
         {{ p }}</a>
         {% elif p == 4 or p == total_pages - 3 %}
-        <span class="info">…</span>
+        <span class="info">...</span>
         {% endif %}
         {% endfor %}
         {% endif %}
         {% if page < total_pages %} <a
           href="?availability={{ availability }}&q={{ q|urlencode }}&tt={{ tt }}&ff={{ ff }}&cc={{ cc|default('') }}&ss={{ ss|default('') }}&props={{ props|default('') }}&sort={{ sort_by }}&order={{ sort_order }}&per_page={{ per_page }}&page={{ page + 1 }}">
-          Next →</a>
+          Next</a>
           {% endif %}
   </div>
   <span class="info">({{ total }} total)</span>
@@ -259,7 +258,7 @@ function refreshAllPricing() {
   btn.disabled = true;
   btn.style.opacity = '0.6';
   svg.style.animation = 'spin 1s linear infinite';
-  btn.innerHTML = svg.outerHTML + ' Refreshing…';
+  btn.innerHTML = svg.outerHTML + ' Refreshing...';
 
   fetch('/api/v1/supply/refresh', { method: 'POST' })
     .then(function(r) { return r.json(); })

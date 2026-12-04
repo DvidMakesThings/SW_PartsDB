@@ -54,7 +54,7 @@
 
 {% if report %}
 <div class="report-box">
-  <h2 style="font-size:1.1rem; margin-bottom:.75rem;">{{ 'Import preview — no changes saved' if report.preview else 'Import report' }}</h2>
+  <h2 style="font-size:1.1rem; margin-bottom:.75rem;">{{ 'Import preview - no changes saved' if report.preview else 'Import report' }}</h2>
   <div>
     <span class="report-stat">Total rows: <strong>{{ report.total_rows }}</strong></span>
     <span class="report-stat stat-ok">{{ 'Would import' if report.preview else 'Imported' }}: <strong>{{ report.imported }}</strong></span>
@@ -70,7 +70,7 @@
   {% endif %}
   {% if report.changes %}
   <div style="overflow-x:auto;"><table><thead><tr><th>Part</th><th>Previous count</th><th>Proposed count</th><th>Location</th></tr></thead><tbody>
-  {% for change in report.changes %}<tr><td>{{ change.dmtuid }}</td><td>{{ change.before if change.before not in [none, ''] else 'Unknown / new' }}</td><td>{{ change.after or 'Unknown' }}</td><td>{{ change.old_location or 'Unassigned' }} → {{ change.location or 'Unassigned' }}</td></tr>{% endfor %}
+  {% for change in report.changes %}<tr><td>{{ change.dmtuid }}</td><td>{{ change.before if change.before not in [none, ''] else 'Unknown / new' }}</td><td>{{ change.after or 'Unknown' }}</td><td>{{ change.old_location or 'Unassigned' }} to {{ change.location or 'Unassigned' }}</td></tr>{% endfor %}
   </tbody></table></div>
   {% endif %}
   {% if review_token %}

@@ -55,14 +55,13 @@ def test_complete_html_archive_unit_flow(app):
     client = app.test_client()
     assert client.get("/designs").status_code == 200
     assert client.post("/designs", data={"document_id": "DMT-HW-FAIL-SCH-V100", "name": "Missing CSRF"}).status_code == 400
-    response = post(client, "/designs", {"document_id": "DMT-HW-DEMO-01-PCB-V100", "name": "Board archive"})
-    project_url = response.location
-    assert response.status_code == 303
-    assert client.get(project_url).status_code == 200
-    board = post(client, project_url, {"code": "1", "name": "Controller"}).location
-    assert client.get(board).status_code == 200
-    release = post(client, board, {"revision": "A1", "notes": "First revision"}).location
-    assert client.get(release).status_code == 200
+    response = post(client, "/designs", {"document_id": "DMT-HW-DEMO-01-PCB-V100", "name": "Board archive",
+                                         "notes": "First revision"})
+    release = response.location
+    assert response.status_code == 303 and "/designs/releases/" in release
+    assert b"DMT-HW-DEMO-01-PBOM-V100" in client.get(release).data
+    board = "/designs/boards/1"
+    assert client.get(board).status_code == 200 and client.get("/designs/1").status_code == 200
     raw = zip_bytes()
     assert post(client, release, {"action": "upload", "role": "source_snapshot", "file": (io.BytesIO(raw), "board.zip")}).status_code == 303
     page = client.get(release)
@@ -73,7 +72,7 @@ def test_complete_html_archive_unit_flow(app):
     assert post(client, release, {"action": "publish", "missing_reason": "Archive lacks historical manufacturing exports"}).status_code == 303
     assert client.get(release + "/manifest").json["artifacts"][0]["filename"] == "board.zip"
     assert client.get("/prototypes").status_code == 200
-    unit = post(client, "/prototypes", {"board_id": "1", "release_id": "1", "serial": "XY-001"}).location
+    unit = post(client, "/prototypes", {"release_id": "1", "serial": "XY-001"}).location
     assert client.get(unit).status_code == 200
     assert post(client, unit, {"action": "event", "kind": "firmware", "title": "Flash v2", "version": "2.0"}).status_code == 303
     assert b"Version-only record" in client.get(unit).data

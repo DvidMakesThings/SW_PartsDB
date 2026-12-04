@@ -24,7 +24,7 @@
     <a href="/part/{{ part.dmtuid }}/edit" class="btn btn-secondary">✏ Edit</a>
     <a href="/part/add?template={{ part.dmtuid }}" class="btn btn-secondary"
       title="Create new part using this as template">📋 Use as Template</a>
-    <button type="button" class="btn btn-secondary" onclick="printLabel75x50()" title="Print 75×50mm label">🏷 Print Label</button>
+    <button type="button" class="btn btn-secondary" onclick="printLabel75x50()" title="Print 75x50mm label">🏷 Print Label</button>
     <form method="post" action="/part/{{ part.dmtuid }}/delete" onsubmit="return confirm('Delete {{ part.dmtuid }}?');"
       style="display:inline;">
       <button type="submit" class="btn btn-danger">🗑 Delete</button>
@@ -33,10 +33,10 @@
 </div>
 
 {% if serial_tracking or serial_units %}<section class="engineering eng-panel" id="serials">
-<h2>{{ part.mpn or part.value or part.dmtuid }} · Individual serial numbers</h2>
-<p>{{ serial_counts.active + serial_counts.repaired }} available · {{ serial_counts['in-test'] }} in test · {{ serial_counts.faulty }} faulty · {{ serial_counts.waste }} WASTE · {{ serial_counts.retired }} retired</p>
+<h2>{{ part.mpn or part.value or part.dmtuid }} | Individual serial numbers</h2>
+<p>{{ serial_counts.active + serial_counts.repaired }} available | {{ serial_counts['in-test'] }} in test | {{ serial_counts.faulty }} faulty | {{ serial_counts.waste }} WASTE | {{ serial_counts.retired }} retired</p>
 {{ e.unit_table(serial_units) }}
-<p><a href="/prototypes?part_id={{ part.dmtuid }}">All serials for this product</a> · <a href="/prototypes?part_id={{ part.dmtuid }}&archived=1">Include removed serials</a> · <a href="/settings/serials">Domain settings</a></p>
+<p><a href="/prototypes?part_id={{ part.dmtuid }}">All serials for this product</a> | <a href="/prototypes?part_id={{ part.dmtuid }}&archived=1">Include removed serials</a> | <a href="/settings/serials">Domain settings</a></p>
 {% if serial_tracking %}<details><summary>Add serial number</summary><form method="post" action="/part/{{ part.dmtuid }}/serials" class="eng-form">{{ e.token() }}
 {{ e.field('serial', 'Serial number', placeholder='SN001') }}{{ e.field('location', 'Location', part.location or '') }}
 <label>Registration<select name="registration"><option value="historical">Existing unit (enter actual SN)</option><option value="new">Newly acquired / built unit</option></select></label>
@@ -47,13 +47,13 @@
 {{ e.area('notes', 'Unit notes') }}{{ e.submit('Add serial') }}</form><p class="eng-muted">Existing aggregate stock is not counted again. Serial status counts are shown separately; recording WASTE preserves history and does not post an additional component deduction.</p></details>{% endif %}
 </section>{% endif %}
 {% if library_entries %}<section class="engineering eng-panel"><h2>Library references</h2>
-{% for entry in library_entries %}<p><a href="/library-sync/entries/{{ entry.id }}">{{ entry.path }}:{{ entry.symbol }}</a>{% if entry.missing %} · Missing from latest source{% endif %}</p>{% endfor %}
+{% for entry in library_entries %}<p><a href="/library-sync/entries/{{ entry.id }}">{{ entry.path }}:{{ entry.symbol }}</a>{% if entry.missing %} | Missing from latest source{% endif %}</p>{% endfor %}
 </section>{% endif %}
-{% if used_assemblies %}<section class="engineering eng-panel"><h2>Used in assembly BOMs</h2>{% for a in used_assemblies %}<p><a href="/designs/releases/{{ a.release_id }}">{{ a.release.board.name }} / {{ a.release.revision }}</a> · {{ a.release.status }}</p>{% endfor %}</section>{% endif %}
+{% if used_assemblies %}<section class="engineering eng-panel"><h2>Used in assembly BOMs</h2>{% for a in used_assemblies %}<p><a href="/designs/releases/{{ a.release_id }}">{{ a.release.board.name }} / {{ a.release.revision }}</a> | {{ a.release.status }}</p>{% endfor %}</section>{% endif %}
 {% if design_boards %}
 <section class="engineering eng-panel">
   <h2>Linked designs</h2>
-  {% for board in design_boards %}<p><a href="/designs/boards/{{ board.id }}">{{ board.project.code }}-{{ board.code }} · {{ board.name }}</a></p>{% endfor %}
+  {% for board in design_boards %}<p><a href="/designs/boards/{{ board.id }}">{{ board.project.code }}-{{ board.code }} | {{ board.name }}</a></p>{% endfor %}
   <a href="/prototypes?part_id={{ part.dmtuid }}">All linked serials</a>
 </section>
 {% endif %}
@@ -66,26 +66,61 @@
       <div class="core-fields">
         <div class="field-row"><span class="field-label">DMTUID</span><span class="field-value"
             style="font-family:var(--mono)">{{ part.dmtuid }}{% if part.eol %} <span style="background:var(--red); color:#fff; padding:1px 6px; border-radius:3px; font-size:.75em; font-family:var(--font); letter-spacing:0;">EOL</span>{% endif %}</span></div>
-        <div class="field-row"><span class="field-label">MPN</span><span class="field-value">{{ part.mpn or '—' }}</span>
+        <div class="field-row"><span class="field-label">MPN</span><span class="field-value">{{ part.mpn or '-' }}</span>
         </div>
-        <div class="field-row"><span class="field-label">Value</span><span class="field-value">{{ part.value or '—'
+        <div class="field-row"><span class="field-label">Value</span><span class="field-value">{{ part.value or '-'
             }}</span></div>
         <div class="field-row"><span class="field-label">Manufacturer</span><span class="field-value">{{ part.manufacturer
-            or '—' }}</span></div>
+            or '-' }}</span></div>
         <div class="field-row"><span class="field-label">Description</span><span class="field-value">{{ part.description or
-            '—' }}</span></div>
-        {% set rohs_val = namespace(value='—') %}
+            '-' }}</span></div>
+        {% set rohs_val = namespace(value='-') %}
         {% for f in part.fields if f.field_name == 'RoHS' %}{% set rohs_val.value = f.field_value %}{% endfor %}
         <div class="field-row"><span class="field-label">RoHS</span><span class="field-value"
             style="{% if rohs_val.value in ['Yes', 'YES', 'Compliant', 'COMPLIANT'] %}color:var(--green);{% elif rohs_val.value in ['No', 'NO', 'Non-Compliant'] %}color:var(--red);{% endif %}">{{
             rohs_val.value }}</span></div>
         <div class="field-row"><span class="field-label">Quantity</span><span class="field-value"
-            style="color:var(--green);">{{ part.quantity or '—' }}</span></div>
-        <div class="field-row"><span class="field-label">Location</span><span class="field-value">{{ 'Not stocked' if inventory.status == 'Not stocked' else part.location or '—'
+            style="color:var(--green);">{{ part.quantity or '-' }}</span></div>
+        <div class="field-row"><span class="field-label">Location</span><span class="field-value">{{ 'Not stocked' if inventory.status == 'Not stocked' else part.location or '-'
             }}</span></div>
         {% if part.notes %}
         <div class="field-row"><span class="field-label">Notes</span><span class="field-value">{{ part.notes }}</span></div>
         {% endif %}
+      </div>
+      <div class="core-usage" id="usage">
+        <h3 class="core-subtitle">Used in</h3>
+        {% if usages %}
+        <table class="assoc-table">
+          <thead><tr><th>Project</th><th>Amount</th><th>Date</th><th></th></tr></thead>
+          <tbody>
+            {% for u in usages %}
+            <tr>
+              <td>{% if u.url %}<a href="{{ u.url }}" class="distributor-link">{{ u.label }}</a>{% else %}<span class="assoc-sub">No project</span>{% endif %}</td>
+              <td>{{ u.amount }}</td>
+              <td class="assoc-sub">{{ u.date.strftime('%Y-%m-%d') }}</td>
+              <td class="assoc-actions">
+                {% if u.undoable %}
+                <form method="post" action="{{ url_for('ui.part_usage_undo', dmtuid=part.dmtuid, movement_id=u.id) }}"
+                  onsubmit="return confirm('Undo this use and return {{ u.amount }} to stock?');">
+                  {{ e.token() }}<input type="hidden" name="_key" value="{{ new_operation_key() }}">
+                  <button type="submit" class="assoc-remove" title="Undo" {% if read_only_preview %}disabled{% endif %}>x</button>
+                </form>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% endif %}
+        <form method="post" action="{{ url_for('ui.part_usage_add', dmtuid=part.dmtuid) }}" class="assoc-form">
+          {{ e.token() }}<input type="hidden" name="_key" value="{{ new_operation_key() }}">
+          <input type="number" name="amount" min="1" required placeholder="Used amount">
+          <select name="project_id">
+            <option value="">No project</option>
+            {% for p in usage_projects %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+          </select>
+          <button type="submit" class="btn btn-primary btn-sm" {% if read_only_preview %}disabled title="Saving is disabled in this preview"{% endif %}>Save</button>
+        </form>
       </div>
       <div class="core-gallery">
         <div class="gallery-thumbs" id="galleryThumbs">
@@ -93,7 +128,7 @@
           <div class="gallery-thumb" data-id="{{ img.id }}">
             <img src="/part_images/{{ part.dmtuid }}/{{ img.filename }}" alt="Part image" loading="lazy"
               onclick="openLightbox(this.src)">
-            <button class="gallery-thumb-delete" onclick="deleteImage({{ img.id }})" title="Remove">&times;</button>
+            <button class="gallery-thumb-delete" onclick="deleteImage({{ img.id }})" title="Remove">x</button>
           </div>
           {% endfor %}
         </div>
@@ -134,7 +169,7 @@
             <form method="post" action="{{ url_for('ui.part_document_delete', dmtuid=part.dmtuid, document_id=d.id) }}"
               onsubmit='return confirm({{ ("Delete " ~ d.filename ~ "?") | tojson }});'>
               {{ e.token() }}
-              <button type="submit" class="assoc-remove" title="Remove" {% if read_only_preview %}disabled{% endif %}>&times;</button>
+              <button type="submit" class="assoc-remove" title="Remove" {% if read_only_preview %}disabled{% endif %}>x</button>
             </form>
           </td>
         </tr>
@@ -180,7 +215,7 @@
           <td class="assoc-product">
             {% if a.kind == 'part' %}
             <a href="{{ url_for('ui.part_detail', dmtuid=a.part.dmtuid) }}" class="assoc-dmtuid">{{ a.part.dmtuid }}</a>
-            <div class="assoc-sub">{{ a.part.mpn or a.part.value or '—' }}{% if a.part.manufacturer %} · {{ a.part.manufacturer }}{% endif %}</div>
+            <div class="assoc-sub">{{ a.part.mpn or a.part.value or '-' }}{% if a.part.manufacturer %} | {{ a.part.manufacturer }}{% endif %}</div>
             {% else %}
             <a href="{{ a.url }}" target="_blank" rel="noopener" class="distributor-link" title="{{ a.url }}">🔗 {{ a.name }}</a>
             <div class="assoc-sub" title="{{ a.url }}">{{ a.url | truncate(48, true) }}</div>
@@ -194,7 +229,7 @@
             <form method="post" action="{{ url_for('ui.part_association_delete', dmtuid=part.dmtuid, association_id=a.id) }}"
               onsubmit="return confirm('Remove this associated product{% if a.kind == 'part' %} from both parts{% endif %}?');">
               {{ e.token() }}
-              <button type="submit" class="assoc-remove" title="Remove" {% if read_only_preview %}disabled{% endif %}>&times;</button>
+              <button type="submit" class="assoc-remove" title="Remove" {% if read_only_preview %}disabled{% endif %}>x</button>
             </form>
           </td>
         </tr>
@@ -209,7 +244,7 @@
       <input type="text" name="target" id="assocTarget" list="assocSuggestions" required autocomplete="off"
         placeholder="DMTUID, MPN or distributor URL">
       <datalist id="assocSuggestions"></datalist>
-      <input type="text" name="note" maxlength="200" placeholder="Note, e.g. Mating plug (optional)">
+      <input type="text" name="note" maxlength="200" placeholder="Note (optional)">
       <button type="submit" class="btn btn-primary btn-sm" {% if read_only_preview %}disabled title="Saving is disabled in this preview"{% endif %}>Add</button>
     </form>
     <p class="assoc-hint">Linking an existing DMT part also shows this part on its page.</p>
@@ -229,13 +264,13 @@
         }}</span></div>
     <div class="field-row"><span class="field-label">KiCad Symbol</span><span class="field-value" id="kicad-symbol">{{
         part.kicad_symbol
-        or '—' }}</span></div>
+        or '-' }}</span></div>
     <div class="field-row"><span class="field-label">KiCad Footprint</span><span class="field-value"
         id="kicad-footprint">{{
-        part.kicad_footprint or '—' }}</span></div>
+        part.kicad_footprint or '-' }}</span></div>
     <div class="field-row"><span class="field-label">KiCad 3D Model</span><span class="field-value"
         id="kicad-3dmodel">{{
-        part.kicad_3dmodel or '—' }}</span></div>
+        part.kicad_3dmodel or '-' }}</span></div>
     <div class="field-row"><span class="field-label">LCSC Part</span><span class="field-value" id="kicad-lcsc">
         {% if part.kicad_libref %}
           {{ part.kicad_libref }}
@@ -315,7 +350,7 @@
               <span class="field-value">
                 {{ p.source }}
                 {% if p.part_code %}
-                  — <a href="{{ p.url }}" target="_blank" rel="noopener" class="distributor-link">{{ p.part_code }}</a>
+                  - <a href="{{ p.url }}" target="_blank" rel="noopener" class="distributor-link">{{ p.part_code }}</a>
                 {% endif %}
               </span>
             </div>
@@ -372,7 +407,7 @@
         {% else %}
           <p style="color: var(--text-dim); font-size: .85rem;">
             {% if part.kicad_libref %}
-              No pricing data yet — click <strong>Refresh</strong> to fetch from LCSC.
+              No pricing data yet - click <strong>Refresh</strong> to fetch from LCSC.
             {% else %}
               No LCSC Part number set. Add one in the Classification section to enable pricing lookup.
             {% endif %}
@@ -397,7 +432,7 @@
   <div class="modal-content">
     <div class="modal-header">
       <h3>Edit Symbol Properties</h3>
-      <button type="button" class="modal-close" id="symbolEditorClose">&times;</button>
+      <button type="button" class="modal-close" id="symbolEditorClose">x</button>
     </div>
     <div class="modal-body">
       <p class="modal-hint">Edit properties before saving. Values auto-filled from part data where available.</p>
@@ -731,6 +766,7 @@
   .inline-edit-btn {
     background: none;
     border: none;
+    color: var(--text);
     cursor: pointer;
     font-size: 0.75rem;
     opacity: 0.4;
@@ -1064,7 +1100,7 @@
             html += '<div class="pricing-source">';
             html += '<div class="field-row"><span class="field-label">Source</span><span class="field-value">' + esc(p.source || '');
             if (p.part_code) {
-              html += ' — <a href="' + esc(p.url || '') + '" target="_blank" rel="noopener" class="distributor-link">' + esc(p.part_code) + '</a>';
+              html += ' - <a href="' + esc(p.url || '') + '" target="_blank" rel="noopener" class="distributor-link">' + esc(p.part_code) + '</a>';
             }
             html += '</span></div>';
 
@@ -1153,7 +1189,7 @@
     div.className = 'gallery-thumb';
     div.dataset.id = data.id;
     div.innerHTML = '<img src="' + esc(data.url) + '" alt="Part image" loading="lazy" onclick="openLightbox(this.src)">'
-      + '<button class="gallery-thumb-delete" onclick="deleteImage(' + data.id + ')" title="Remove">&times;</button>';
+      + '<button class="gallery-thumb-delete" onclick="deleteImage(' + data.id + ')" title="Remove">x</button>';
     thumbs.appendChild(div);
     updateGalleryCount();
   }
@@ -1292,7 +1328,7 @@
   // Keep the scroll position when the Documentation / Associated Products forms reload the page.
   (function() {
     var KEY = 'partDetailScroll:' + DMTUID;
-    document.querySelectorAll('#documents form, #associations form').forEach(function(form) {
+    document.querySelectorAll('#documents form, #associations form, #usage form').forEach(function(form) {
       form.addEventListener('submit', function(e) {
         if (!e.defaultPrevented) sessionStorage.setItem(KEY, String(window.scrollY));
       });
@@ -1324,7 +1360,7 @@
               if (p.dmtuid === DMTUID) return;
               var opt = document.createElement('option');
               opt.value = p.dmtuid;
-              opt.label = [p.mpn || p.value, p.manufacturer, p.description].filter(Boolean).join(' · ');
+              opt.label = [p.mpn || p.value, p.manufacturer, p.description].filter(Boolean).join(' | ');
               list.appendChild(opt);
             });
           })
